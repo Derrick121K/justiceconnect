@@ -2,7 +2,7 @@ name: JCStudio Windows installer
 
 on:
   push:
-    branches: [feature/connected-legal-suite, feature/jcstudio-production-workflows-20261206]
+    branches: [feature/connected-legal-suite, feature/jcstudio-production-workflows-20261206, feature/private-vault-calendar-release]
   workflow_dispatch:
 
 permissions:

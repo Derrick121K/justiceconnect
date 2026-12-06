@@ -22,3 +22,6 @@ test-results/
 
 # Local audit exports
 npm-audit.json
+
+Fictional-board-accounts.txt
+board-pilot-acceptance.json
