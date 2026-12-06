@@ -1,0 +1,19 @@
+import {createClient} from "@/lib/supabase/server";
+import {currentSouthAfricanDate} from "@/lib/form-data";
+import {formatMinor} from "@/lib/billing-preview";
+import {issueFeeInvoice,proposeReceipt,reviewReceipt} from "./receipt-actions";
+type Invoice={id:string;status:string;tax_minor:number;total_minor:number;issue_date:string|null;created_by:string};
+type Review={decision:string;reviewer_id:string}|null;
+type Receipt={id:string;reference:string;received_on:string;amount_minor:number;created_by:string;practice_business_receipt_reviews:{decision:string;note:string}[]|{decision:string;note:string}|null};
+export async function BusinessReceiptPanel({invoice,review,actor}:{invoice:Invoice;review:Review;actor:string}){
+ const db=await createClient();
+ const [issue,receipts]=await Promise.all([db.from("practice_invoice_issuances").select("issued_at,issuer_name").eq("invoice_id",invoice.id).maybeSingle(),db.from("practice_business_receipts").select("id,reference,received_on,amount_minor,created_by,practice_business_receipt_reviews(decision,note)").eq("invoice_id",invoice.id).order("created_at",{ascending:false}).limit(100)]);
+ if(issue.error||receipts.error)return <section className="jcstudio-panel"><h2>Issuance and business receipts</h2><p>Module not installed or unavailable.</p></section>;
+ const rows=(receipts.data??[]) as unknown as Receipt[];
+ const today=currentSouthAfricanDate();
+ return <section className="jcstudio-panel"><h2>Fee invoice issuance and business receipts</h2><p className="jcstudio-notice">Non-VAT fee invoices only. Record cleared business receipts after checking actual bank evidence. This does not execute payments, verify bank settlement or handle trust money.</p>
+ {issue.data?<p>Issued by {issue.data.issuer_name} on {invoice.issue_date}.</p>:invoice.status==="draft"&&review?.decision==="approved"&&review.reviewer_id===actor&&invoice.created_by!==actor&&Number(invoice.tax_minor)===0?<form action={issueFeeInvoice}><input type="hidden" name="invoice_id" value={invoice.id}/><label><input type="checkbox" required/> I confirm this is a non-VAT fee invoice eligible for issuance.</label><button className="btn btn-gold">Issue fee invoice</button></form>:<p>Independent authorised firm reviewer must approve and issue a valid non-VAT draft.</p>}
+ {issue.data&&["issued","partially_paid","overdue"].includes(invoice.status)&&<form action={proposeReceipt} className="jcstudio-inline-form"><input type="hidden" name="invoice_id" value={invoice.id}/><label>Bank evidence reference<input name="reference" required minLength={2} maxLength={100}/></label><label>Receipt date<input name="date" type="date" min={invoice.issue_date??undefined} max={today} defaultValue={today} required/></label><label>Amount (R)<input name="amount" inputMode="decimal" required/></label><button className="btn btn-gold">Propose receipt allocation</button></form>}
+ {rows.map(r=>{const v=Array.isArray(r.practice_business_receipt_reviews)?r.practice_business_receipt_reviews[0]:r.practice_business_receipt_reviews;return <div key={r.id} className="jcstudio-panel"><strong>{r.reference} · {formatMinor(r.amount_minor)}</strong><p>{r.received_on} · {v?.decision??"pending independent review"}</p>{v?<p>{v.note}</p>:r.created_by!==actor?<form action={reviewReceipt} className="jcstudio-inline-form"><input type="hidden" name="invoice_id" value={invoice.id}/><input type="hidden" name="receipt_id" value={r.id}/><label>Decision<select name="decision"><option value="allocated">Allocate verified receipt</option><option value="rejected">Reject</option></select></label><label>Evidence review note<input name="note" minLength={5} maxLength={500} required/></label><button className="btn btn-gold">Record review</button></form>:<p>Another firm manager must review this receipt.</p>}</div>})}
+ </section>;
+}
