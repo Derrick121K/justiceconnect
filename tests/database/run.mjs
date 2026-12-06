@@ -27,5 +27,6 @@ await db.exec(await fs.readFile(new URL("../../supabase/changes/atomic-draft-inv
 await db.exec(await fs.readFile(new URL("./billing-roles.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("../../supabase/changes/specialist-people-registers.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("./specialist-people-roles.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("./desktop-roles.sql", import.meta.url), "utf8"));
 console.log("Passed");
 }catch(e){console.error(e.message, e.detail, e.where, e.hint);process.exitCode=1} finally{await db.close()}
