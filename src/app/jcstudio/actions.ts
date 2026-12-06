@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { isDateOnly, isEmail, isUuid, isSouthAfricanLocalDateTime, readFormText, SAFE_ACTION_ERROR } from "@/lib/form-data";
 
 import { isPracticeWorkflow, practiceWorkflows } from "@/lib/practice-workflows";
+import { parseRand, parseQuantity } from "@/lib/billing-preview";
 const value = readFormText;
 
 export async function createPracticeMatter(form: FormData) {
@@ -234,4 +235,27 @@ export async function addPracticeWorkflow(form: FormData) {
   const {error}=await db.from("practice_tasks").insert(rows);
   if(error)redirect(destination+"?error="+encodeURIComponent(SAFE_ACTION_ERROR));
   redirect(destination+"?message=Workflow%20tasks%20added");
+}
+
+export async function createInvoiceDraft(form: FormData) {
+  const id=value(form,"matter_id");
+  if(!isUuid(id))redirect("/jcstudio/billing");
+  const destination=`/jcstudio/matters/${id}/invoice`;
+  const db=await createClient();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)redirect("/login");
+  const descriptions=form.getAll("description"), quantities=form.getAll("quantity"), rates=form.getAll("rate");
+  const tax=parseRand(value(form,"tax"));
+  const due=value(form,"due_date")||null;
+  if(descriptions.length<1||descriptions.length>50||descriptions.length!==quantities.length||descriptions.length!==rates.length||tax===null||(due&&!isDateOnly(due)))redirect(destination+"?error=Check%20draft%20details");
+  const items=descriptions.map((description,i)=>{
+    const d=typeof description==="string"?description.trim():"";
+    const q=typeof quantities[i]==="string"?String(quantities[i]):"";
+    const cents=parseRand(typeof rates[i]==="string"?String(rates[i]):"");
+    return d.length>=2&&d.length<=500&&parseQuantity(q)!==null&&cents!==null?{description:d,quantity:q,unit_minor:cents}:null;
+  });
+  if(items.some(item=>item===null))redirect(destination+"?error=Check%20line%20items");
+  const {data,error}=await db.rpc("create_practice_invoice_draft",{target_matter:id,items,tax_cents:tax,target_due:due});
+  if(error||typeof data!=="string"||!isUuid(data))redirect(destination+"?error="+encodeURIComponent("Draft creation unavailable or not authorised. Confirm that the reviewed billing database migration is installed."));
+  redirect(`/jcstudio/billing/${data}`);
 }
