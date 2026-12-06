@@ -25,6 +25,9 @@ try{
  const expected=query("postgres",fingerprint);
  const ownershipQuery="select n.nspname||'.'||c.relname||':'||pg_get_userbyid(c.relowner) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('auth','public','private','storage') and c.relkind in ('r','p','v','m','S') order by n.nspname,c.relname;";
  const expectedOwnership=query("postgres",ownershipQuery);
+ // GraphQL is a provider-managed service, not used by the REST-based app.
+ // Exclude only its schemas and extension TOC entries; retain auth/storage,
+ // app schemas, their security objects and all other archive entries.
  // Reconstruct authorization roles from pg_roles without passwords, login
  // credentials or provider-specific per-role GUCs. Preserve privileges and
  // memberships in the independent socket-only cluster.
@@ -51,7 +54,7 @@ try{
  if(!/^[a-zA-Z0-9_, .-]*$/.test(preloads))throw Error("Unexpected preload configuration; independent restore refused.");
  local(["mkdir","-m","700",work]);created=true;
  local(["mkdir","-m","700",socket]);
- run(["sh","-c",'umask 077; exec pg_dump -U postgres --no-password --format=custom --no-publications --no-subscriptions --file="$1" postgres',"sh",dump]);
+ run(["sh","-c",'umask 077; exec pg_dump -U postgres --no-password --format=custom --no-publications --no-subscriptions --exclude-schema=graphql --exclude-schema=graphql_public --file="$1" postgres',"sh",dump]);
  run(["chown","postgres:postgres",dump]);
  local([bin+"/initdb","-D",data,"-U","postgres","--auth-local=peer","--auth-host=reject","--no-instructions"]);
  const options="-c listen_addresses='' -c unix_socket_directories="+socket+" -p "+port+" -c shared_preload_libraries='"+preloads+"'";
@@ -62,7 +65,14 @@ try{
  console.log("Recovery: authorization roles reconstructed");
  if(memberships)restored(memberships);
  console.log("Recovery: role memberships reconstructed");
- local([bin+"/pg_restore","--no-password","--exit-on-error","--no-publications","--no-subscriptions",...conn,dump]);
+ const toc=local([bin+"/pg_restore","--list",dump]);
+ const entries=toc.split(/\r?\n/);
+ const excluded=entries.filter(line=>/^\d+;.*\b(?:EXTENSION - pg_graphql|COMMENT - EXTENSION pg_graphql)\s*$/.test(line));
+ const restoreList=entries.map(line=>excluded.includes(line)?"; "+line:line).join("\n")+"\n";
+ // Assert the archive includes all core schemas; do not mask missing tables.
+ for(const name of ["auth","public","private","storage"])if(!entries.some(line=>new RegExp("\\bSCHEMA - "+name+"\\s").test(line)))throw Error("Archive is missing schema "+name);
+ local(["sh","-c",'umask 077; cat > "$1"',"sh",work+"/restore.list"],restoreList);
+ local([bin+"/pg_restore","--no-password","--exit-on-error","--no-publications","--no-subscriptions","--use-list",work+"/restore.list",...conn,dump]);
  console.log("Recovery: archive restored");
  if(restored(fingerprint)!==expected)throw Error("Restored business records differ from source.");
  if(restored(ownershipQuery)!==expectedOwnership)throw Error("Restored application object ownership differs from source.");
@@ -74,7 +84,7 @@ try{
  if(visible(owner)!=="1"||visible(outsider)!=="0")throw Error("Restored tenant access boundary failed.");
  const guards=restored("select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where not t.tgisinternal and t.tgname='require_sensitive_mfa' and c.relnamespace='public'::regnamespace;");
  if(guards!=="13")throw Error("Restored sensitive approval guards missing.");
- writeFileSync("board-recovery-acceptance.json",JSON.stringify({sourceCommit:source,environment:"fictional independent socket-only PostgreSQL recovery cluster",checkedAt:new Date().toISOString(),elapsedSeconds:Math.round((Date.now()-start)/1000),passed:["Logical archive restored into newly initialized independent cluster","Selected business, identity and storage metadata match source","Restored matter tenant separation","13 sensitive MFA triggers restored","Application relation owners match source"],notVerified:["Hosted backup execution","Actual Storage object bytes","Off-site encryption and retention","Hosted disaster recovery","Production RTO/RPO","Source cluster role passwords, role-specific settings, original role grantors and service configuration"]},null,2),{flag:"wx",mode:0o600});
+ writeFileSync("board-recovery-acceptance.json",JSON.stringify({sourceCommit:source,environment:"fictional independent socket-only PostgreSQL recovery cluster",checkedAt:new Date().toISOString(),elapsedSeconds:Math.round((Date.now()-start)/1000),passed:["Logical archive restored into newly initialized independent cluster","Selected business, identity and storage metadata match source","Restored matter tenant separation","13 sensitive MFA triggers restored","Application relation owners match source"],notVerified:["Hosted backup execution","Actual Storage object bytes","Off-site encryption and retention","Hosted disaster recovery","Production RTO/RPO","Source cluster role passwords, role-specific settings, original role grantors and service configuration","Provider GraphQL schemas and extension"]},null,2),{flag:"wx",mode:0o600});
  console.log("PASS isolated logical recovery rehearsal");
 }finally{
  try{if(started)local([bin+"/pg_ctl","-D",data,"-m","fast","-w","stop"]);}finally{if(created)local(["rm","-rf",work]);}
