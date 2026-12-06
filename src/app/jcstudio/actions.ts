@@ -152,7 +152,7 @@ export async function createPracticeEvent(form: FormData) {
   const location = value(form, "location");
   const notes = value(form, "notes");
   const acceptedTypes = ["court", "consultation", "deadline", "meeting", "reminder", "filing", "other"];
-  const localDateTime = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/;
+  const localDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
   const starts = localDateTime.test(startsAt) ? new Date(`${startsAt}:00+02:00`) : null;
   const ends = localDateTime.test(endsAt) ? new Date(`${endsAt}:00+02:00`) : null;
 
