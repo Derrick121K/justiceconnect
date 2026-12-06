@@ -6,7 +6,7 @@ if(process.env.CI!=="true"||process.env.NEXT_PUBLIC_JC_BOARD_PILOT!=="true"||pro
 const source=process.env.JC_BOARD_SOURCE_COMMIT;
 if(!/^[a-f0-9]{40}$/.test(source??"")||JSON.parse(readFileSync("board-pilot-acceptance.json","utf8")).sourceCommit!==source)throw Error("Wrong acceptance source commit.");
 const container="supabase_db_justiceconnect-board-pilot";
-function run(args,input){const r=spawnSync("docker",["exec",...(input!==undefined?["-i"]:[]),container,...args],{input,encoding:"utf8",maxBuffer:8*1024*1024,timeout:180000});if(r.status!==0)throw Error("Local recovery command failed: "+args[0]+" (exit "+r.status+")");return r.stdout.trim();}
+function run(args,input){const r=spawnSync("docker",["exec",...(input!==undefined?["-i"]:[]),container,...args],{input,encoding:"utf8",maxBuffer:8*1024*1024,timeout:180000});if(r.status!==0){const detail=String(r.stderr??"").split(/\r?\n/).filter(l=>/^(pg_restore|pg_dump|createdb|dropdb|ERROR|psql):.*(?:error|ERROR|fatal|FATAL)/i.test(l)).slice(0,4).map(l=>l.replace(/(?:password|secret|token|authorization|bearer)\s*[:=]\s*\S+/gi,"[redacted]").slice(0,400)).join(" | ");throw Error("Local recovery command failed: "+args[0]+" (exit "+r.status+")"+(detail?" — "+detail:""));}return r.stdout.trim();}
 function query(db,sql){return run(["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-U","postgres","-d",db],sql);}
 if(query("postgres","select count(*)=8 and bool_and(email like 'jc-board-%@example.com') from auth.users;")!=="t")throw Error("Refusing to copy non-fictional accounts.");
 const suffix=randomBytes(8).toString("hex"),target="jc_recovery_"+suffix,dump="/tmp/"+target+".dump";

@@ -102,6 +102,38 @@ const reviewerVerify=await clients.reviewerA.auth.mfa.verify({factorId:reviewerF
 const sensitive=await clients.reviewerA.rpc("sensitive_session_verified");assert(!sensitive.error&&sensitive.data===true,"Live MFA verified for financial operations");
 const review=await clients.reviewerA.rpc("review_practice_invoice",{target_invoice:invoice.data,review_decision:"approved",review_note:"Fictional presentation approval; not a tax invoice."});
 assert(!review.error&&typeof review.data==="string","Independent invoice draft review");
+
+const day=psql("select (now() at time zone 'Africa/Johannesburg')::date;");
+if(!/^\d{4}-\d{2}-\d{2}$/.test(day))throw Error("Invalid local fixture date");
+async function rpc(db,name,args,label){
+ const r=await db.rpc(name,args);assert(!r.error&&typeof r.data==="string",label+(r.error?" ["+r.error.code+"]":""));return r.data;
+}
+const journal=await rpc(clients.ownerA,"propose_business_journal",{target_firm:A,entry_date:day,entry_ref:"BOARD-CAPITAL",entry_description:"Fictional capital deposit",debit_code:"business_bank",credit_code:"capital",entry_minor:5000},"Business journal proposed");
+await rpc(clients.reviewerA,"review_business_journal",{target_journal:journal,review_decision:"posted",review_note:"Fictional independent review"},"Business journal approved");
+const line=await rpc(clients.ownerA,"record_bank_line",{target_firm:A,account_code:"business_bank",line_date:day,line_ref:"BOARD-LINE",line_minor:5000},"Bank statement recorded");
+await rpc(clients.reviewerA,"match_bank_line",{target_line:line,target_entry:journal,review_note:"Fictional exact bank match"},"Bank movement independently matched");
+const comparison=await rpc(clients.ownerA,"record_bank_comparison",{target_firm:A,account_code:"business_bank",statement_date:day,statement_ref:"BOARD-STMT",statement_cents:5000},"Bank statement comparison");
+await rpc(clients.reviewerA,"close_bank_period",{target_comparison:comparison,review_note:"Fictional independently verified close"},"Bank period closed through authenticated API");
+await expectCount(clients.ownerB.from("practice_bank_period_closures").select("id").eq("firm_id",A),0,"Firm B cannot read Firm A closure");
+const trust=await rpc(clients.ownerA,"propose_trust_entry",{target_matter:MA,entry_kind:"receipt",evidence_date:day,bank_ref:"BOARD-TRUST",investment_ref:null,instruction_ref:null,entry_minor:10000},"Fictional trust receipt proposed");
+await rpc(clients.reviewerA,"review_trust_entry",{target_entry:trust,review_decision:"posted",review_note:"Fictional verified trust receipt"},"Fictional trust receipt posted");
+await expectCount(clients.ownerB.from("practice_trust_entries").select("id").eq("firm_id",A),0,"Firm B cannot read Firm A trust entries");
+const payroll=await clients.ownerA.from("practice_payroll_drafts").select("id,net_minor").eq("employee_id",EA).single();
+assert(!payroll.error&&!!payroll.data,"Fictional payroll draft available");
+await rpc(clients.reviewerA,"review_payroll_draft",{target_draft:payroll.data.id,review_decision:"approved",review_note:"Fictional reviewed fixed salary"},"Payroll independently reviewed");
+await rpc(clients.reviewerA,"issue_payroll_payslip",{target_draft:payroll.data.id,paid_date:day,payment_ref:"BOARD-PAY",actual_cents:payroll.data.net_minor,employer_location:"Fictional employer address",deduction_details:"",regular_salary_confirmed:true},"Fictional payslip issued");
+await expectCount(clients.employeeA.from("practice_issued_payslips").select("id").eq("employee_id",EA),1,"Employee can retrieve issued payslip");
+await expectCount(clients.ownerB.from("practice_issued_payslips").select("id").eq("employee_id",EA),0,"Other firm cannot retrieve issued payslip");
+const workflow=await rpc(clients.ownerA,"start_specialist_workflow",{target_matter:MA,workflow_name:"commercial"},"Commercial staged workflow started");
+await expectCount(clients.ownerA.from("practice_workflow_stages").select("id").eq("run_id",workflow),3,"Three commercial stages persisted");
+const template=await rpc(clients.ownerA,"create_firm_template",{target_firm:A,doc_kind:"internal_memo",doc_title:"Fictional board memo",heading:"Fictional letterhead",body_text:"Review of {{matter_title}} for {{client_name}}.",predecessor:null},"Firm template created");
+await rpc(clients.reviewerA,"review_firm_template",{target_template:template,review_decision:"approved",review_note:"Fictional template review"},"Firm template independently approved");
+const doc=await rpc(clients.ownerA,"generate_matter_document",{target_matter:MA,target_template:template,previous_version:null},"Matter document generated");
+const version=await clients.ownerA.from("practice_document_versions").select("content_hash,body").eq("id",doc).single();
+assert(!version.error&&version.data.body.includes("Fictional contract administration")&&version.data.body.includes("Fictional Client A"),"Matter merge fields populated");
+await rpc(clients.reviewerA,"acknowledge_practice_document",{target_version:doc,expected_hash:version.data.content_hash,accepted:true},"Generated document independently reviewed");
+await expectCount(clients.ownerB.from("practice_document_versions").select("id").eq("id",doc),0,"Other firm cannot retrieve document");
+
 const report=await clients.clientA.rpc("submit_compliance_report",{report_category:"service_complaint",report_subject:"Fictional service feedback",report_description:"A fictional service feedback case for demonstration only.",report_urgency:"normal"});
 assert(!report.error&&typeof report.data==="string","Client submits compliance report");
 const result=await clients.compliance.rpc("review_compliance_report",{target_report:report.data,expected_status:"submitted",next_status:"investigating",internal_note:"Fictional private investigation",external_response:"Fictional report received."});

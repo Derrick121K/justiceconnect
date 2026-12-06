@@ -28,8 +28,8 @@ echo "::add-mask::$JC_BOARD_LOCAL_SERVICE_ROLE"
 unset status
 node scripts/seed-board-pilot.mjs
 unset JC_BOARD_LOCAL_SERVICE_ROLE
-node scripts/check-board-recovery.mjs
 npm run build
 npm run start -- --hostname 127.0.0.1 --port 57430 > /tmp/jc-board-server.log 2>&1 &
 server=$!
 node scripts/check-board-browser.mjs
+node scripts/check-board-recovery.mjs

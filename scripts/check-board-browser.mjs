@@ -55,10 +55,18 @@ try{
   await check(page,"/jcstudio/billing","Fictional Client A","Billing record visible");
   await check(page,"/jcstudio/people/"+A,"Fictional Employee A","Firm employee register visible");
   await check(page,"/jcstudio/documents/studio","Document Studio","Document editor opens");
+  await check(page,"/jcstudio/accounting/"+A+"/reconciliation","BOARD-LINE","Bank reconciliation renders posted statement");
+  await check(page,"/jcstudio/accounting/"+A+"/reconciliation","Independent cumulative bank period closure","Period closure panel renders");
+  await check(page,"/jcstudio/accounting/"+A+"/trust","BOARD-TRUST","Trust register renders fictional posted receipt");
+  await check(page,"/jcstudio/accounting/"+A+"/trust","Section 86 interest evidence","Interest evidence panel renders");
+  await check(page,"/jcstudio/matters/"+MA+"/workflows","Staged matter workflows","Specialist stages render");
+  await check(page,"/jcstudio/matters/"+MA+"/document-versions","Fictional board memo","Generated document renders");
+  await check(page,"/jcstudio/matters/"+MA+"/document-versions","Authenticated internal electronic signatures","Signature panel renders");
+  await check(page,"/jcstudio/people/"+A,"Issued payslip records","Issued payroll panel renders");
  });
- await account("employee-a",async page=>{await check(page,"/jcstudio/people/"+A,"Fictional Employee A","Employee self-service opens");});
+ await account("employee-a",async page=>{await check(page,"/jcstudio/people/"+A,"Fictional Employee A","Employee self-service opens");await page.locator('a[href*="/issued/"]').first().click();await page.getByText("Reviewed fixed-salary payslip",{exact:false}).first().waitFor({state:"visible",timeout:15000});checks.push("Employee opens issued payslip");});
  await account("compliance",async page=>{await check(page,"/admin","Verification operations","Compliance Centre loads");await check(page,"/admin/reports","Fictional service feedback","Compliance report queue renders");});
- await account("platform",async page=>{await check(page,"/platform-admin","Platform Administration","Platform Administration opens");await check(page,"/platform-admin","Recent system audit events","Audit activity visible");});
+ await account("platform",async page=>{await check(page,"/platform-admin","Platform Administration","Platform Administration opens");await check(page,"/platform-admin","Recent system audit events","Audit activity visible");await check(page,"/platform-admin","Vault security monitoring","Scanner health panel renders");});
  await account("owner-b",async page=>{
   await check(page,"/jcstudio/matters","Fictional estate administration","Firm B sees its own case");
   await page.goto(base+"/jcstudio/matters/"+MA,{waitUntil:"domcontentloaded"});

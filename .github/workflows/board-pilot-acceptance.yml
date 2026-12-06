@@ -41,6 +41,7 @@ jobs:
       - name: Run isolated Auth, database and browser acceptance
         run: bash scripts/check-board-pilot-ci.sh
       - name: Publish non-secret acceptance evidence
+        if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: Board-pilot-acceptance
@@ -48,5 +49,5 @@ jobs:
             board-pilot-acceptance.json
             board-browser-acceptance.json
             board-recovery-acceptance.json
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 7
