@@ -39,5 +39,7 @@ await db.exec(await fs.readFile(new URL("../../supabase/changes/trust-principal-
 await db.exec(await fs.readFile(new URL("./trust-principal-roles.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("../../supabase/changes/document-versions.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("./document-versions-roles.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("../../supabase/changes/bank-line-matching.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("./bank-line-matching-roles.sql", import.meta.url), "utf8"));
 console.log("Passed");
 }catch(e){console.error(e.message, e.detail, e.where, e.hint);process.exitCode=1} finally{await db.close()}
