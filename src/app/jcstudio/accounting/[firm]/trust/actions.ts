@@ -26,3 +26,27 @@ export async function compareBank(form:FormData){
  const {error}=await db.rpc("record_bank_comparison",{target_firm:firm,account_code:kind,statement_date:date,statement_ref:ref,statement_cents:neg?-minor:minor});
  redirect(url+(error?"?error=denied":"?saved=1"));
 }
+
+export async function recordInterest(form:FormData){
+ const {firm,url}=target(form),section=readFormText(form,"section"),investment=readFormText(form,"investment_id"),date=readFormText(form,"date"),ref=readFormText(form,"reference"),gross=businessMinor(readFormText(form,"gross"));
+ if(!["86_2","86_3","86_4"].includes(section)||!isDateOnly(date)||ref.length<2||ref.length>160||gross===null||(section==="86_4"?!isUuid(investment):!!investment))redirect(url+"?error=invalid");
+ const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect("/login");
+ const {error}=await db.rpc("record_trust_interest",{target_firm:firm,section_name:section,target_investment:investment||null,interest_date:date,bank_reference:ref,gross_cents:gross});
+ redirect(url+(error?"?error=denied":"?saved=1"));
+}
+export async function verifyInterest(form:FormData){
+ const {url}=target(form),id=readFormText(form,"interest_id"),decision=readFormText(form,"decision"),note=readFormText(form,"note");
+ if(!isUuid(id)||!["verified","rejected"].includes(decision)||note.length<5||note.length>500)redirect(url+"?error=invalid");
+ const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect("/login");
+ const {error}=await db.rpc("review_trust_interest",{target_interest:id,review_decision:decision,evidence_note:note});
+ redirect(url+(error?"?error=denied":"?saved=1"));
+}
+export async function recordCoverage(form:FormData){
+ const {firm,url}=target(form),date=readFormText(form,"date"),note=readFormText(form,"note");
+ const parse=(value:string)=>/^0(?:\.0{1,2})?$/.test(value)?0:businessMinor(value);
+ const bank=parse(readFormText(form,"bank")),investment=parse(readFormText(form,"invested"));
+ if(!isDateOnly(date)||note.length<5||note.length>500||bank===null||investment===null)redirect(url+"?error=invalid");
+ const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect("/login");
+ const {error}=await db.rpc("record_trust_coverage",{target_firm:firm,check_date:date,evidence_note:note,bank_cents:bank,investment_cents:investment});
+ redirect(url+(error?"?error=denied":"?saved=1"));
+}
