@@ -1,8 +1,8 @@
-# Remaining database and production hardening — 2026-11-27
+# Remaining database and production hardening — verified 2026-12-06
 
 ## Live database status
 
-The dedicated JusticeConnect Supabase project reports `ACTIVE_HEALTHY`. The live migration ledger contains **22 migrations**, including the five additional migrations applied during the production-readiness work:
+The dedicated JusticeConnect Supabase project reports `ACTIVE_HEALTHY`. The live migration ledger contains **24 migrations**, including the five additional migrations applied during the production-readiness work:
 
 - `20261127122425_firm_workspace_rls_scope_hardening`
 - `20261127122930_practitioner_eligibility_and_consultation_lock`
@@ -10,7 +10,21 @@ The dedicated JusticeConnect Supabase project reports `ACTIVE_HEALTHY`. The live
 - `20261127172902_ffc_credential_review_and_expiry_rules`
 - `20261127173151_south_africa_credential_expiry_timezone`
 
-The README migration ledger matches the live ledger. Do not replay migrations already recorded as applied.
+The live Supabase migration API was queried on 2026-12-06 and confirmed all 24 versions listed in the repository README. Do not replay migrations already recorded as applied.
+
+
+## Current Supabase security advisor — 2026-12-06
+
+The project is currently `ACTIVE_HEALTHY`, and the database migration ledger is reconciled at 24 migrations. The current Supabase security advisor still reports the following release blockers:
+
+- **Critical — RLS disabled:** `public.spatial_ref_sys` remains exposed without RLS. Supabase's table inspection explicitly warns not to enable RLS automatically: it may block PostGIS reference lookups without a supported policy design. Keep confidential legal matter traffic disabled until Supabase Support supplies and validates the supported PostGIS remediation.
+- **Warning — PostGIS RPC exposure:** three `public.st_estimatedextent` overloads remain callable by `anon` and `authenticated` as SECURITY DEFINER functions. Their ACLs require provider-supported remediation and post-change verification.
+- **Warning — leaked-password protection:** Supabase Auth leaked-password protection is disabled and must be enabled in Auth settings before real accounts are onboarded.
+- **Warning — 18 SECURITY DEFINER RPCs:** the advisor reports 18 authenticated-callable functions. Each RPC must be reviewed against its intended client workflow and must have explicit actor/role/tenant checks. Do not revoke a legitimate workflow blindly; verify behaviour after each change.
+- **Performance warnings:** 43 RLS policies are reported for repeated auth-function evaluation, and 3 SELECT-policy sets are reported as multiple permissive policies. Optimise with measured query/RLS tests without changing access semantics.
+- **Extension placement:** PostGIS remains in the `public` schema. Do not move or drop it without a tested, provider-supported plan.
+
+The current Vercel environment inventory was checked without exposing values. `CREDENTIAL_ENCRYPTION_KEY` was changed to Vercel's sensitive/secret visibility with the same existing value and targets. Verification confirms no remaining environment-variable security issue for that key. Supabase's key value was not rotated.
 
 ## Database hardening confirmed as applied
 
