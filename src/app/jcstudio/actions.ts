@@ -137,3 +137,77 @@ export async function updatePracticeTask(form: FormData) {
   if (error) redirect("/jcstudio/tasks?error=" + encodeURIComponent(SAFE_ACTION_ERROR));
   redirect("/jcstudio/tasks?updated=1");
 }
+
+
+export async function createPracticeEvent(form: FormData) {
+  const db = await createClient();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) redirect("/login");
+
+  const matterId = value(form, "matter_id");
+  const title = value(form, "title");
+  const eventType = value(form, "event_type") || "meeting";
+  const startsAt = value(form, "starts_at");
+  const endsAt = value(form, "ends_at");
+  const location = value(form, "location");
+  const notes = value(form, "notes");
+  const acceptedTypes = ["court", "consultation", "deadline", "meeting", "reminder", "filing", "other"];
+  const localDateTime = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$/;
+  const starts = localDateTime.test(startsAt) ? new Date(`${startsAt}:00+02:00`) : null;
+  const ends = localDateTime.test(endsAt) ? new Date(`${endsAt}:00+02:00`) : null;
+
+  if (!isUuid(matterId) || title.length < 2 || title.length > 200 ||
+      !acceptedTypes.includes(eventType) || !starts || !ends ||
+      !Number.isFinite(starts.getTime()) || !Number.isFinite(ends.getTime()) ||
+      ends <= starts || location.length > 300 || notes.length > 5000) {
+    redirect(`/jcstudio/matters/${matterId}?error=${encodeURIComponent("Check the diary event details and try again.")}`);
+  }
+
+  const { error } = await db.from("practice_events").insert({
+    matter_id: matterId,
+    title,
+    event_type: eventType,
+    starts_at: starts.toISOString(),
+    ends_at: ends.toISOString(),
+    time_zone: "Africa/Johannesburg",
+    location: location || null,
+    notes: notes || null,
+    status: "scheduled",
+    created_by: user.id,
+  });
+  if (error) redirect(`/jcstudio/matters/${matterId}?error=${encodeURIComponent(SAFE_ACTION_ERROR)}`);
+  redirect(`/jcstudio/matters/${matterId}?event=added`);
+}
+
+export async function createPracticeTimeEntry(form: FormData) {
+  const db = await createClient();
+  const { data: { user } } = await db.auth.getUser();
+  if (!user) redirect("/login");
+
+  const matterId = value(form, "matter_id");
+  const workDate = value(form, "work_date");
+  const description = value(form, "description");
+  const duration = Number(value(form, "duration_minutes"));
+  const rateText = value(form, "rate_minor");
+  const rateMinor = rateText === "" ? null : Number(rateText);
+  const billable = value(form, "billable") === "yes";
+
+  if (!isUuid(matterId) || !isDateOnly(workDate) ||
+      description.length < 3 || description.length > 1000 ||
+      !Number.isInteger(duration) || duration < 1 || duration > 1440 ||
+      (rateMinor !== null && (!Number.isSafeInteger(rateMinor) || rateMinor < 0))) {
+    redirect(`/jcstudio/matters/${matterId}?error=${encodeURIComponent("Check the time-entry details and try again.")}`);
+  }
+
+  const { error } = await db.from("practice_time_entries").insert({
+    matter_id: matterId,
+    user_id: user.id,
+    work_date: workDate,
+    description,
+    duration_minutes: duration,
+    billable,
+    rate_minor: rateMinor,
+  });
+  if (error) redirect(`/jcstudio/matters/${matterId}?error=${encodeURIComponent(SAFE_ACTION_ERROR)}`);
+  redirect(`/jcstudio/matters/${matterId}?time=added`);
+}
