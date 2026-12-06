@@ -9,7 +9,8 @@ insert into public.law_firms(id,legal_name,created_by,status,verification_status
 insert into public.firm_members(firm_id,user_id,firm_role,status) values
 ('ad000000-0000-4000-8000-000000000010','ad000000-0000-4000-8000-000000000001','owner','active'),
 ('ad000000-0000-4000-8000-000000000010','ad000000-0000-4000-8000-000000000002','staff','active'),
-('ad000000-0000-4000-8000-000000000011','ad000000-0000-4000-8000-000000000003','owner','active');
+('ad000000-0000-4000-8000-000000000011','ad000000-0000-4000-8000-000000000003','owner','active')
+on conflict(firm_id,user_id) do update set firm_role=excluded.firm_role,status=excluded.status;
 insert into public.practice_matters(id,firm_id,title,client_name,responsible_user_id,created_by) values
 ('ad000000-0000-4000-8000-000000000020','ad000000-0000-4000-8000-000000000010','Fictional specialist matter','Test client','ad000000-0000-4000-8000-000000000001','ad000000-0000-4000-8000-000000000001');
 set local role authenticated;
