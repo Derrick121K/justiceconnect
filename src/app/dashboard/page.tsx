@@ -95,6 +95,8 @@ export default async function DashboardPage({
   } = await db.auth.getUser();
   if (!user) redirect("/login");
 
+  const { data: privilegedWorkspace, error: privilegedWorkspaceError } = await db.rpc("platform_mfa_required");
+
   const [
     { data: profile },
     { data: matters },
@@ -185,6 +187,17 @@ export default async function DashboardPage({
           </Link>
         </div>
 
+        {!privilegedWorkspaceError && privilegedWorkspace === true && (
+          <section className="dash-card" aria-label="Restricted administration workspace">
+            <div className="dash-card-head">
+              <div>
+                <h2>Administration workspace</h2>
+                <p>Access your assigned platform or compliance operations. Authenticator verification is required.</p>
+              </div>
+              <Link href="/security/mfa" className="btn btn-navy"><ShieldCheck size={18} /> Open administration workspace</Link>
+            </div>
+          </section>
+        )}
         <section className="jcs-client-services" aria-label="Your legal services">
           <Link href="/cases/new"><FilePlus2 size={22}/><b>New legal request</b><span>Start an enquiry securely</span></Link>
           <Link href="/messages"><Scale size={22}/><b>Secure messages</b><span>Contact your legal professional</span></Link>

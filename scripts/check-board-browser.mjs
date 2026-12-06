@@ -29,7 +29,7 @@ async function account(alias,run){
   checks.push(alias+" browser sign-in");
   if(["compliance","platform"].includes(alias)){
    const destination=alias==="platform"?"/platform-admin":"/admin";
-   await page.goto(base+destination,{waitUntil:"domcontentloaded"});
+   await page.getByRole("link",{name:"Open administration workspace",exact:true}).click();
    await page.waitForURL(url=>url.pathname==="/security/mfa",{timeout:15000});
    checks.push(alias+" AAL1 blocked from privileged workspace");
    const key=credentials[index+2]?.replace("Fictional TOTP setup key: ","");if(!key)throw Error("Missing fictional MFA setup key");
@@ -38,6 +38,7 @@ async function account(alias,run){
    await page.waitForURL(url=>url.pathname===destination,{timeout:20000});
    checks.push(alias+" actual TOTP verification");
   }
+  if(alias==="client-a" && await page.getByRole("link",{name:"Open administration workspace",exact:true}).count())throw Error("Privileged workspace link exposed to client");
   await run(page);
  }finally{await context.close();}
 }
