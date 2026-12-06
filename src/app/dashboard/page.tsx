@@ -356,6 +356,7 @@ export default async function DashboardPage({
 
             <div className="dash-card">
               <h2>Quick links</h2>
+              <Link className="quick-link" href="/dashboard/reports"><ShieldCheck size={16} /> Complaints and security reports</Link>
               <Link className="quick-link" href="/lawyers"><Users size={16} /> Find legal professionals</Link>
               <Link className="quick-link" href="/practice-areas"><Scale size={16} /> Browse practice areas</Link>
               <Link className="quick-link" href="/messages"><Scale size={16} /> Secure messages</Link>

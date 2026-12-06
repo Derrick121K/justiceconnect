@@ -1,0 +1,14 @@
+import Link from "next/link";
+import {redirect} from "next/navigation";
+import {createClient} from "@/lib/supabase/server";
+import {isSupabaseConfigured} from "@/lib/supabase/env";
+import {reportStatuses,reportCategoryLabel,reportCategories,isReportCategory} from "@/lib/compliance-reports";
+export default async function ReviewQueue({searchParams}:{searchParams:Promise<{status?:string;category?:string;page?:string}>}){
+ if(!isSupabaseConfigured)redirect("/login");const q=await searchParams;const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect("/login");
+ const {data:roles}=await db.from("user_roles").select("role").eq("user_id",user.id);if(!roles?.some(r=>["super_admin","compliance_officer"].includes(r.role)))redirect("/dashboard");
+ const page=Math.max(1,Math.min(1000,Math.floor(Number(q.page)||1))),status=reportStatuses.some(s=>s===q.status)?q.status!:"",category=q.category&&isReportCategory(q.category)?q.category:"";
+ let query=db.from("compliance_reports").select("id,category,subject,status,urgency,created_at,reporter_id",{count:"exact"}).order("created_at",{ascending:false}).order("id").range((page-1)*50,page*50-1);
+ if(status)query=query.eq("status",status);if(category)query=query.eq("category",category);
+ const {data,error,count}=await query;
+ return <main className="workspace-page"><div className="wrap workspace-content"><Link href="/admin" className="text-link">← Compliance Centre</Link><h1>Complaints and incident queue</h1><p>Restricted review workspace. Investigations and regulatory notifications require human assessment.</p><div className="dash-card"><form method="get" className="jcstudio-inline-form"><label>Status<select name="status" defaultValue={status}><option value="">All statuses</option>{reportStatuses.map(s=><option value={s} key={s}>{s}</option>)}</select></label><label>Category<select name="category" defaultValue={category}><option value="">All categories</option>{Object.entries(reportCategories).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label><button className="btn btn-navy">Filter queue</button></form></div><div className="dash-card"><h2>Reports ({count??"—"})</h2>{error?<p role="alert">Unable to load compliance reports.</p>:data?.length?data.map(r=><Link className="matter-row" key={r.id} href={`/admin/reports/${r.id}`}><div><b>{r.subject}</b><small>{reportCategoryLabel(r.category)} · {r.urgency} · {new Date(r.created_at).toLocaleDateString("en-ZA")}{r.reporter_id===user.id?" · Own report":""}</small></div><span className="status-pill">{r.status}</span></Link>):<p>No reports match these filters.</p>}<div className="jcs-pagination">{page>1&&<Link href={`?status=${status}&category=${category}&page=${page-1}`}>Previous</Link>}{(count??0)>page*50&&<Link href={`?status=${status}&category=${category}&page=${page+1}`}>Next</Link>}</div></div></div></main>;
+}
