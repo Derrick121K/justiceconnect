@@ -41,6 +41,19 @@ export default async function JCStudioPage() {
     db.from("practice_invoices").select("id", { count: "exact", head: true }).in("status", ["draft", "issued", "partially_paid", "overdue"]),
   ]) : [{ data: [] as {id:string;matter_number:string;title:string;client_name:string;status:string;priority:string;due_on:string|null;updated_at:string}[] }, {count:0}, {count:0}, {count:0}];
 
+  const today = currentSouthAfricanDate();
+  const activeStatuses = ["open", "on_hold", "awaiting_client", "awaiting_court"];
+  const metrics = canOperate ? await Promise.all([
+    db.from("practice_matters").select("id", {count:"exact",head:true}).in("status",activeStatuses),
+    db.from("practice_matters").select("id", {count:"exact",head:true}).in("status",activeStatuses).lt("due_on",today),
+    ...activeStatuses.map(status=>db.from("practice_matters").select("id",{count:"exact",head:true}).eq("status",status)),
+  ]) : null;
+  const activeCount = metrics?.[0]?.count ?? null;
+  const overdueCount = metrics?.[1]?.count ?? null;
+  const agenda = canOperate ? await db.from("practice_events").select("id,matter_id,title,event_type,starts_at").eq("status","scheduled").gte("starts_at",new Date().toISOString()).order("starts_at").limit(6) : null;
+  const urgent = canOperate ? await db.from("practice_tasks").select("id,matter_id,title,priority,due_at").eq("assigned_to",user.id).in("status",["todo","in_progress","blocked"]).in("priority",["urgent","high"]).order("due_at",{ascending:true,nullsFirst:false}).limit(6) : null;
+  const stages = activeStatuses.map((status,index)=>({status,count:metrics?.[index+2]?.count ?? null}));
+  const formatEvent=(value:string)=>new Date(value).toLocaleString("en-ZA",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Johannesburg"});
   const credentialStatus = practitioner?.verification_status ?? "not_started";
   return <main className="jcstudio-shell">
     <aside className="jcstudio-sidebar">
@@ -50,6 +63,8 @@ export default async function JCStudioPage() {
       <Link className="jcstudio-nav" href="/jcstudio/matters"><FolderLock size={17}/> Matters</Link>
       <Link className="jcstudio-nav" href="/jcstudio/tasks"><CheckCircle2 size={17}/> My tasks</Link>
       <Link className="jcstudio-nav" href="/jcstudio/intake"><ArrowUpRight size={17}/> Accepted mandates</Link>
+      <Link className="jcstudio-nav" href="/jcstudio/diary"><CalendarDays size={17}/> Practice diary</Link>
+      <Link className="jcstudio-nav" href="/jcstudio/time"><Clock3 size={17}/> Time recording</Link>
       <div className="jcstudio-side-label">CONNECTED SYSTEMS</div>
       <Link className="jcstudio-nav" href="/dashboard"><Scale size={17}/> JusticeConnect</Link>
       <Link className="jcstudio-nav" href="/compliance"><ShieldCheck size={17}/> Compliance Centre</Link>
@@ -68,11 +83,26 @@ export default async function JCStudioPage() {
           <Link href="/professionals/credentials" className="btn btn-gold">Review professional credentials <ArrowUpRight size={15}/></Link>
         </section>}
         <div className="jcstudio-stat-grid">
-          <article><span>ACTIVE MATTERS</span><b>{canOperate ? (matters?.length ?? 0) : "—"}</b><small>Visible to your assigned workspace</small><BriefcaseBusiness/></article>
-          <article><span>OPEN TASKS</span><b>{canOperate ? (taskCount ?? 0) : "—"}</b><small>Assigned to your account</small><CheckCircle2/></article>
-          <article><span>UPCOMING EVENTS</span><b>{canOperate ? (eventCount ?? 0) : "—"}</b><small>Scheduled practice events</small><CalendarDays/></article>
-          <article><span>BILLING ITEMS</span><b>{canOperate ? (invoiceCount ?? 0) : "—"}</b><small>Draft and issued invoices</small><Wallet/></article>
+          <article><span>ACTIVE MATTERS</span><b>{activeCount ?? "—"}</b><small>{overdueCount === null ? "Count unavailable" : overdueCount + " overdue matter deadlines"}</small><BriefcaseBusiness/></article>
+          <article><span>OPEN TASKS</span><b>{canOperate ? (taskCount ?? "—") : "—"}</b><small>Assigned to your account</small><CheckCircle2/></article>
+          <article><span>UPCOMING EVENTS</span><b>{canOperate ? (eventCount ?? "—") : "—"}</b><small>Scheduled practice events</small><CalendarDays/></article>
+          <article><span>BILLING ITEMS</span><b>{canOperate ? (invoiceCount ?? "—") : "—"}</b><small>Draft and issued invoices</small><Wallet/></article>
         </div>
+        {canOperate && <div className="jcs-insights">
+          <section className="jcstudio-panel">
+            <div className="jcstudio-panel-head"><div><span className="eyebrow dark">LIVE WORKSPACE</span><h2>Matter pipeline</h2></div><Link className="jcstudio-text-link" href="/jcstudio/matters">All matters <ArrowUpRight size={15}/></Link></div>
+            <p className="jcstudio-panel-intro">Exact counts of matters you are authorised to view. Closed and archived matters are excluded.</p>
+            {stages.map(stage=><div className="jcs-stage" key={stage.status}><div><span>{stage.status.replaceAll("_"," ")}</span><b>{stage.count ?? "Unavailable"}</b></div><meter min={0} max={Math.max(activeCount ?? 0,1)} value={stage.count ?? 0} aria-label={stage.status.replaceAll("_"," ")}/></div>)}
+          </section>
+          <section className="jcstudio-panel">
+            <div className="jcstudio-panel-head"><div><span className="eyebrow dark">UP NEXT</span><h2>Practice diary</h2></div><Link className="jcstudio-text-link" href="/jcstudio/diary">Open diary <ArrowUpRight size={15}/></Link></div>
+            {agenda?.error ? <p role="alert">Diary temporarily unavailable.</p> : agenda?.data?.length ? agenda.data.map(event=><Link className="jcs-agenda-row" href={`/jcstudio/matters/${event.matter_id}`} key={event.id}><CalendarDays size={18}/><span><b>{event.title}</b><small>{formatEvent(event.starts_at)} · {event.event_type}</small></span></Link>) : <p className="jcstudio-panel-intro">No upcoming events scheduled.</p>}
+          </section>
+          <section className="jcstudio-panel">
+            <div className="jcstudio-panel-head"><div><span className="eyebrow dark">ACTION REQUIRED</span><h2>Priority tasks</h2></div><Link className="jcstudio-text-link" href="/jcstudio/tasks">My tasks <ArrowUpRight size={15}/></Link></div>
+            {urgent?.error ? <p role="alert">Tasks temporarily unavailable.</p> : urgent?.data?.length ? urgent.data.map(task=><Link className="jcs-agenda-row" href={`/jcstudio/matters/${task.matter_id}`} key={task.id}><CheckCircle2 size={18}/><span><b>{task.title}</b><small>{task.priority} · {task.due_at ? formatEvent(task.due_at) : "No deadline"}</small></span></Link>) : <p className="jcstudio-panel-intro">No high-priority or urgent assigned tasks.</p>}
+          </section>
+        </div>}
         <div className="jcstudio-work-grid">
           <section className="jcstudio-panel">
             <div className="jcstudio-panel-head"><div><span className="eyebrow dark">MATTER MANAGEMENT</span><h2>Recent matters</h2></div>{canOperate && <Link className="jcstudio-text-link" href="/jcstudio/matters">View all <ArrowUpRight size={15}/></Link>}</div>
@@ -86,8 +116,8 @@ export default async function JCStudioPage() {
               <Link href="/jcstudio/matters"><FolderLock/><span><b>Matter management</b><small>Client records, matter teams, notes and status</small></span><ArrowUpRight/></Link>
               <Link href="/jcstudio/tasks"><CheckCircle2/><span><b>Tasks and deadlines</b><small>Allocation, priorities and completion tracking</small></span><ArrowUpRight/></Link>
               <Link href="/jcstudio/intake"><FileText/><span><b>JusticeConnect intake</b><small>Convert accepted mandates into private matters</small></span><ArrowUpRight/></Link>
-              <div className="jcstudio-tool-disabled"><CalendarDays/><span><b>Calendar and court diary</b><small>Database foundation added; interface and sync integration are next</small></span><em>IN BUILD</em></div>
-              <div className="jcstudio-tool-disabled"><Clock3/><span><b>Time recording and billing</b><small>Time, invoices and line-item structures are being connected</small></span><em>IN BUILD</em></div>
+              <Link href="/jcstudio/diary"><CalendarDays/><span><b>Calendar and court diary</b><small>Practice events and filing deadlines; external sync not enabled</small></span><ArrowUpRight/></Link>
+              <Link href="/jcstudio/time"><Clock3/><span><b>Time recording</b><small>Review your recorded work; invoice issuing remains gated</small></span><ArrowUpRight/></Link>
               <div className="jcstudio-tool-disabled"><Wallet/><span><b>Client payments and trust ledger</b><small>Payment gateway and regulated trust accounting are not enabled</small></span><em>GATED</em></div>
             </div>
           </section>
