@@ -19,7 +19,7 @@ function local(args,input){return run(args,input,true);}
 const conn=["-h",socket,"-p",port,"-U","postgres","-d","postgres"];
 function restored(sql){return local([bin+"/psql","-X","-qAt","-v","ON_ERROR_STOP=1",...conn],sql);}
 const tables=["auth.users","public.law_firms","public.firm_members","public.practice_matters","public.practice_invoices","public.practice_invoice_reviews","public.practice_business_journals","public.practice_bank_period_closures","public.practice_trust_entries","public.practice_issued_payslips","public.practice_workflow_stages","public.practice_document_versions","public.practice_document_generation","public.compliance_reports","public.compliance_report_reviews","public.audit_events","storage.buckets","storage.objects"];
-const fingerprint=tables.map(t=>"select count(*)::text || ':' || coalesce(md5(string_agg(to_jsonb(t)::text,',' order by to_jsonb(t)::text)),'empty') from "+t+" t;").join("\n");
+const fingerprint="set timezone='UTC'; set datestyle='ISO, YMD'; set intervalstyle='postgres'; set extra_float_digits=3; set bytea_output='hex';\n"+tables.map(t=>"select '"+t+"' || ':' || count(*)::text || ':' || coalesce(md5(string_agg(to_jsonb(t)::text,',' order by to_jsonb(t)::text)),'empty') from "+t+" t;").join("\n");
 const start=Date.now();let created=false,started=false;
 try{
  const expected=query("postgres",fingerprint);
@@ -103,7 +103,12 @@ try{
  local(["sh","-c",'umask 077; cat > "$1"',"sh",work+"/restore.list"],restoreList);
  local([bin+"/pg_restore","--no-password","--exit-on-error","--single-transaction","--no-publications","--no-subscriptions","--use-list",work+"/restore.list",...conn,dump]);
  console.log("Recovery: archive restored");
- if(restored(fingerprint)!==expected)throw Error("Restored business records differ from source.");
+ const actual=restored(fingerprint);
+ if(actual!==expected){
+  const sourceRows=expected.split("\n"), restoredRows=actual.split("\n");
+  const mismatches=tables.filter((_,i)=>sourceRows[i]!==restoredRows[i]);
+  throw Error("Restored business records differ from source: "+mismatches.join(", "));
+ }
  if(restored(ownershipQuery)!==expectedOwnership)throw Error("Restored application object ownership differs from source.");
  if(restored(securityQuery)!==expectedSecurity)throw Error("Restored RLS flags differ from source.");
  if(restored(policyQuery)!==expectedPolicies)throw Error("Restored application policies differ from source.");
