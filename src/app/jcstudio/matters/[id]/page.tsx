@@ -1,3 +1,4 @@
+import { Vault } from "../../documents/vault";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Plus, ShieldCheck } from "lucide-react";
@@ -54,6 +55,7 @@ export default async function PracticeMatterDetailPage({params,searchParams}:{pa
         <div className="jcstudio-task-list">{timeEntries?.length ? timeEntries.map(entry=><div className="jcstudio-task" key={entry.id}><div><b>{entry.description}</b><small>{entry.work_date} · {entry.duration_minutes} minutes · {entry.billable ? "Billable" : "Non-billable"}{entry.rate_minor !== null ? " · R"+(entry.rate_minor/100).toFixed(2)+"/hour" : ""}</small></div></div>) : <p className="jcstudio-notice">No time recorded for this matter yet.</p>}</div>
         <p className="jcstudio-form-privacy"><ShieldCheck size={15}/> Time entries are internal records. They do not automatically create invoices or move client money.</p>
       </section>
+      <Vault matter={id}/>
       <section className="jcstudio-panel jcstudio-notes-panel"><div className="jcstudio-panel-head"><h2>Internal matter notes</h2><span>{notes?.length??0}</span></div>
         <form action={createPracticeNote} className="jcstudio-inline-form"><input type="hidden" name="matter_id" value={id}/><label>Note type<select name="note_type" defaultValue="attendance"><option value="attendance">Attendance note</option><option value="research">Research</option><option value="strategy">Strategy</option><option value="client_instruction">Client instruction</option><option value="internal">Internal</option></select></label><label>Note<textarea name="body" rows={4} required maxLength={30000} placeholder="Add a confidential internal note"/></label><button className="btn btn-gold" type="submit"><Plus size={14}/> Save note</button></form>
         <div className="jcstudio-note-list">{notes?.map(n=><article key={n.id}><small>{n.note_type.replaceAll("_"," ")} · {new Date(n.created_at).toLocaleString("en-ZA")}</small><p>{n.body}</p></article>)}</div>

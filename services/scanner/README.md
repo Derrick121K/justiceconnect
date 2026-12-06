@@ -1,0 +1,5 @@
+Run the worker on an existing private JMSE machine with Python 3.11+, ClamAV and freshclam. It polls over outbound HTTPS. No public scanner port or third-party file submission is required. Configure freshclam to update the official signatures. Use the OS service manager to restart the worker on failure and monitor signature updates, quarantine age and disk usage.
+
+Create a dedicated confirmed Supabase Auth scanner account with no practitioner, firm, client matter or administration privileges. Insert its ID into private.document_scanners as a database administrator. Set SUPABASE_URL, SUPABASE_ANON_KEY, SCANNER_EMAIL and SCANNER_PASSWORD in the host secret store. Run python3 services/scanner/worker.py. Do not give the worker a service-role key.
+
+Validate in an isolated environment with fictional files. Check a permitted PDF, an invalid file, the EICAR antivirus test fixture, a scanner outage, stale signatures and cross-firm downloads. After acceptance, enable the database intake switch and set JCSTUDIO_VAULT_UPLOADS=true on the matching web deployment. Closing intake prevents new registrations. Existing pending files can still be scanned.
