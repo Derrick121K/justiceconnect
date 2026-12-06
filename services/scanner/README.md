@@ -24,3 +24,7 @@ Stop on any nonzero exit. Do not manually download definitions or bypass a 403/4
 ### Windows one-command preflight
 
 From an authorised, current checkout, run `powershell -NoProfile -File .\services\scanner\preflight-windows.ps1` in the repository root. The launcher removes prior success evidence before checking, builds the image, updates the official signatures and runs an isolated offline engine self-test. It writes only non-secret evidence to `%LOCALAPPDATA%\JMSE\JCStudio-Scanner\preflight.json` after successful execution. Share the JSON only, not credentials. A previous run or a mock test cannot satisfy this gate. This does not install or register a continuously running scanner.
+
+## Hosted scanner identity and existing signature volume
+
+Use the Supabase Authentication Users dashboard to create a new dedicated confirmed account with a unique random password stored in your local password manager. Do not use a personal account, share the password in chat, or paste the service-role key into the worker. Before starting Compose, a database administrator must verify the dedicated identity, remove only its automatically assigned client role, confirm no other application roles or matter/firm memberships, and enroll its ID in private.document_scanners. Keep the manual intake switch closed. The Compose configuration reuses the verified external `jcstudio-scanner-preflight` signature volume instead of creating an empty one. Keep that volume; do not delete its cooldown metadata. A successful heartbeat does not alone prove the authenticated document queue.

@@ -128,6 +128,20 @@ try{
  local(["sh","-c",'umask 077; cat > "$1"',"sh",work+"/restore.list"],restoreList);
  local([bin+"/pg_restore","--no-password","--exit-on-error","--single-transaction","--no-publications","--no-subscriptions","--use-list",work+"/restore.list",...conn,dump]);
  console.log("Recovery: archive restored");
+ // PostGIS extension installation in the new cluster uses the restore
+ // administrator. Its extension-owned relations must match the source
+ // owner before the full catalog comparison. Never rewrite app ownership.
+ const postgisMembers="select c.relname||':'||c.relkind::text||':'||pg_get_userbyid(c.relowner) from pg_depend d join pg_extension e on e.oid=d.refobjid join pg_class c on c.oid=d.objid join pg_namespace n on n.oid=c.relnamespace where d.classid='pg_class'::regclass and d.refclassid='pg_extension'::regclass and d.deptype='e' and e.extname='postgis' and n.nspname='public' and c.relname in ('geography_columns','geometry_columns','spatial_ref_sys') order by c.relname;";
+ const sourceMembers=query("postgres",postgisMembers).split("\n");
+ const targetMembers=restored(postgisMembers).split("\n");
+ if(sourceMembers.length!==3||targetMembers.length!==3)throw Error("Expected three PostGIS extension-owned relations");
+ for(let i=0;i<sourceMembers.length;i++){
+  const [name,kind,owner]=sourceMembers[i].split(":");
+  const [targetName,targetKind,targetOwner]=targetMembers[i].split(":");
+  if(!["geography_columns","geometry_columns","spatial_ref_sys"].includes(name)||name!==targetName||kind!==targetKind||!["v","r"].includes(kind)||!["postgres","supabase_admin"].includes(owner)||!["postgres","supabase_admin"].includes(targetOwner))throw Error("Unexpected PostGIS ownership metadata");
+  if(owner!==targetOwner)restored("alter "+(kind==="v"?"view":"table")+" public."+name+" owner to "+owner+";");
+ }
+ console.log("Recovery: PostGIS relation ownership reconciled");
  const actual=restored(fingerprint);
  if(actual!==expected){
   const sourceRows=expected.split("\n"), restoredRows=actual.split("\n");

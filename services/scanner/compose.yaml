@@ -18,3 +18,5 @@ services:
     restart: unless-stopped
 volumes:
   signatures:
+    external: true
+    name: jcstudio-scanner-preflight
