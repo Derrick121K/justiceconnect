@@ -40,9 +40,11 @@ enabled = true
 enabled = false
 [studio]
 enabled = false
-[inbucket]
+[local_smtp]
 enabled = true
 port = 56424
+smtp_port = 56425
+pop3_port = 56426
 [analytics]
 enabled = false
 [db.pooler]
