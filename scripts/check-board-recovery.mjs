@@ -6,7 +6,7 @@ if(process.env.CI!=="true"||process.env.NEXT_PUBLIC_JC_BOARD_PILOT!=="true"||pro
 const source=process.env.JC_BOARD_SOURCE_COMMIT;
 if(!/^[a-f0-9]{40}$/.test(source??"")||JSON.parse(readFileSync("board-pilot-acceptance.json","utf8")).sourceCommit!==source)throw Error("Wrong acceptance source commit.");
 const container="supabase_db_justiceconnect-board-pilot";
-function run(args,input,asPostgres=false){const r=spawnSync("docker",["exec",...(asPostgres?["--user","postgres"]:[]),...(input!==undefined?["-i"]:[]),container,...args],{input,encoding:"utf8",maxBuffer:8*1024*1024,timeout:180000});if(r.status!==0){const detail=String(r.stderr??"").split(/\r?\n/).filter(l=>/^(pg_restore|pg_dump|createdb|dropdb|ERROR|psql):.*(?:error|ERROR|fatal|FATAL)/i.test(l)).slice(0,4).map(l=>l.replace(/(?:password|secret|token|authorization|bearer)\s*[:=]\s*\S+/gi,"[redacted]").slice(0,400)).join(" | ");throw Error("Local recovery command failed: "+args[0]+" (exit "+r.status+")"+(detail?" — "+detail:""));}return r.stdout.trim();}
+function run(args,input,asPostgres=false){const r=spawnSync("docker",["exec",...(asPostgres?["--user","postgres"]:[]),...(input!==undefined?["-i"]:[]),container,...args],{input,encoding:"utf8",maxBuffer:8*1024*1024,timeout:180000});if(r.status!==0){const detail=String(r.stderr??"").split(/\r?\n/).filter(l=>/(?:^|\/)(?:pg_restore|pg_dump|createdb|dropdb|psql):.*(?:error|ERROR|fatal|FATAL)|^ERROR:|^FATAL:/i.test(l)).slice(0,4).map(l=>l.replace(/(?:password|secret|token|authorization|bearer)\s*[:=]\s*\S+/gi,"[redacted]").slice(0,400)).join(" | ");throw Error("Local recovery command failed: "+args[0]+" (exit "+r.status+")"+(detail?" — "+detail:""));}return r.stdout.trim();}
 function query(db,sql){return run(["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-U","postgres","-d",db],sql);}
 if(query("postgres","select count(*)=8 and bool_and(email like 'jc-board-%@example.com') from auth.users;")!=="t")throw Error("Refusing to copy non-fictional accounts.");
 // Fresh PostgreSQL cluster in the same disposable CI container, not a new
@@ -25,10 +25,28 @@ try{
  const expected=query("postgres",fingerprint);
  const ownershipQuery="select n.nspname||'.'||c.relname||':'||pg_get_userbyid(c.relowner) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('auth','public','private','storage') and c.relkind in ('r','p','v','m','S') order by n.nspname,c.relname;";
  const expectedOwnership=query("postgres",ownershipQuery);
- // Export role definitions without password hashes; the bootstrap postgres
- // role must remain the independent recovery administrator.
- const roleSql=run(["pg_dumpall","-U","postgres","--no-password","--roles-only","--no-role-passwords"]);
- const roles=roleSql.split(/\r?\n/).filter(line=>!(/^(CREATE|ALTER) ROLE "?postgres"?(?:\s|;)/.test(line))).join("\n");
+ // Reconstruct authorization roles from pg_roles without passwords, login
+ // credentials or provider-specific per-role GUCs. Preserve privileges and
+ // memberships in the independent socket-only cluster.
+ const roleDefinitions=query("postgres",`select format(
+ 'CREATE ROLE %I %s %s %s %s %s %s %s CONNECTION LIMIT %s;',
+ rolname,
+ case when rolsuper then 'SUPERUSER' else 'NOSUPERUSER' end,
+ case when rolinherit then 'INHERIT' else 'NOINHERIT' end,
+ case when rolcreaterole then 'CREATEROLE' else 'NOCREATEROLE' end,
+ case when rolcreatedb then 'CREATEDB' else 'NOCREATEDB' end,
+ case when rolcanlogin then 'LOGIN' else 'NOLOGIN' end,
+ case when rolreplication then 'REPLICATION' else 'NOREPLICATION' end,
+ case when rolbypassrls then 'BYPASSRLS' else 'NOBYPASSRLS' end,rolconnlimit)
+ from pg_roles where rolname<>'postgres' and left(rolname,3)<>'pg_' order by rolname;`);
+ const serverVersion=Number(query("postgres","show server_version_num;"));
+ if(!Number.isInteger(serverVersion)||serverVersion<160000)throw Error("Expected PostgreSQL 16+ membership options");
+ const memberships=query("postgres",`select format('GRANT %I TO %I WITH ADMIN %s, INHERIT %s, SET %s;', parent.rolname,child.rolname,
+ case when bool_or(m.admin_option) then 'TRUE' else 'FALSE' end,
+ case when bool_or(m.inherit_option) then 'TRUE' else 'FALSE' end,
+ case when bool_or(m.set_option) then 'TRUE' else 'FALSE' end)
+ from pg_auth_members m join pg_roles parent on parent.oid=m.roleid join pg_roles child on child.oid=m.member
+ where left(child.rolname,3)<>'pg_' group by parent.rolname,child.rolname order by parent.rolname,child.rolname;`);
  const preloads=query("postgres","show shared_preload_libraries;");
  if(!/^[a-zA-Z0-9_, .-]*$/.test(preloads))throw Error("Unexpected preload configuration; independent restore refused.");
  local(["mkdir","-m","700",work]);created=true;
@@ -39,8 +57,13 @@ try{
  const options="-c listen_addresses='' -c unix_socket_directories="+socket+" -p "+port+" -c shared_preload_libraries='"+preloads+"'";
  local([bin+"/pg_ctl","-D",data,"-l",work+"/server.log","-o",options,"-w","start"]);started=true;
  if(restored("select current_user='postgres' and rolsuper from pg_roles where rolname=current_user;")!=="t")throw Error("Independent recovery administrator not verified.");
- restored(roles);
+ console.log("Recovery: independent cluster started");
+ if(roleDefinitions)restored(roleDefinitions);
+ console.log("Recovery: authorization roles reconstructed");
+ if(memberships)restored(memberships);
+ console.log("Recovery: role memberships reconstructed");
  local([bin+"/pg_restore","--no-password","--exit-on-error","--no-publications","--no-subscriptions",...conn,dump]);
+ console.log("Recovery: archive restored");
  if(restored(fingerprint)!==expected)throw Error("Restored business records differ from source.");
  if(restored(ownershipQuery)!==expectedOwnership)throw Error("Restored application object ownership differs from source.");
  const owner=restored("select id from auth.users where email='jc-board-owner-a@example.com';");
@@ -51,7 +74,7 @@ try{
  if(visible(owner)!=="1"||visible(outsider)!=="0")throw Error("Restored tenant access boundary failed.");
  const guards=restored("select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where not t.tgisinternal and t.tgname='require_sensitive_mfa' and c.relnamespace='public'::regnamespace;");
  if(guards!=="13")throw Error("Restored sensitive approval guards missing.");
- writeFileSync("board-recovery-acceptance.json",JSON.stringify({sourceCommit:source,environment:"fictional independent socket-only PostgreSQL recovery cluster",checkedAt:new Date().toISOString(),elapsedSeconds:Math.round((Date.now()-start)/1000),passed:["Logical archive restored into newly initialized independent cluster","Selected business, identity and storage metadata match source","Restored matter tenant separation","13 sensitive MFA triggers restored","Application relation owners match source"],notVerified:["Hosted backup execution","Actual Storage object bytes","Off-site encryption and retention","Hosted disaster recovery","Production RTO/RPO","Source cluster role passwords and service configuration"]},null,2),{flag:"wx",mode:0o600});
+ writeFileSync("board-recovery-acceptance.json",JSON.stringify({sourceCommit:source,environment:"fictional independent socket-only PostgreSQL recovery cluster",checkedAt:new Date().toISOString(),elapsedSeconds:Math.round((Date.now()-start)/1000),passed:["Logical archive restored into newly initialized independent cluster","Selected business, identity and storage metadata match source","Restored matter tenant separation","13 sensitive MFA triggers restored","Application relation owners match source"],notVerified:["Hosted backup execution","Actual Storage object bytes","Off-site encryption and retention","Hosted disaster recovery","Production RTO/RPO","Source cluster role passwords, role-specific settings, original role grantors and service configuration"]},null,2),{flag:"wx",mode:0o600});
  console.log("PASS isolated logical recovery rehearsal");
 }finally{
  try{if(started)local([bin+"/pg_ctl","-D",data,"-m","fast","-w","stop"]);}finally{if(created)local(["rm","-rf",work]);}
