@@ -7,7 +7,7 @@ $pilotSupabase = Join-Path $pilot 'supabase'
 $cli = 'supabase@3.5.0'
 
 if ($Desktop) {
-  $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:56430/login?desktop=1' -TimeoutSec 5
+  $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:56430/desktop/sign-in' -TimeoutSec 5
   if ($response.StatusCode -ne 200 -or $response.Content -notmatch 'Welcome back') {
     throw 'Start the dedicated local pilot in your other PowerShell window first.'
   }

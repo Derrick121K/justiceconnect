@@ -41,6 +41,13 @@ do $$begin
  if (select array_agg(title) from public.list_desktop_matter_summaries('ae000000-0000-4000-8000-000000000010')) is distinct from array['Fictional matter A'] then raise exception 'Wrong matters for Firm A';end if;
  if (select array_agg(title) from public.list_desktop_diary_summaries('ae000000-0000-4000-8000-000000000010')) is distinct from array['Fictional hearing A'] then raise exception 'Wrong events for Firm A';end if;
  if exists(select 1 from public.list_desktop_matter_summaries('ae000000-0000-4000-8000-000000000011')) or exists(select 1 from public.list_desktop_diary_summaries('ae000000-0000-4000-8000-000000000011')) then raise exception 'Cross-firm record disclosure';end if;
+ if (select count(*) from public.list_desktop_diary_matter_choices('ae000000-0000-4000-8000-000000000010'))<>1 then raise exception 'Missing matter option';end if;
+ perform public.create_desktop_court_date('ae000000-0000-4000-8000-000000000010','ae000000-0000-4000-8000-000000000020','New test court date',now()+interval '2 days',now()+interval '49 hours');
+ if not exists(select 1 from public.list_desktop_diary_summaries('ae000000-0000-4000-8000-000000000010') where title='New test court date') then raise exception 'Court date was not saved';end if;
+ begin
+   perform public.create_desktop_court_date('ae000000-0000-4000-8000-000000000010','ae000000-0000-4000-8000-000000000021','Denied test court date',now()+interval '2 days',now()+interval '49 hours');
+   raise exception 'Cross-firm date accepted';
+ exception when insufficient_privilege then null; end;
 end$$;
 select set_config('request.jwt.claim.sub','ae000000-0000-4000-8000-000000000001',true);
 select public.set_desktop_entitlement('ae000000-0000-4000-8000-000000000010',false);
@@ -48,6 +55,10 @@ select set_config('request.jwt.claim.sub','ae000000-0000-4000-8000-000000000002'
 do $$begin
  if exists(select 1 from public.list_my_desktop_modules('ae000000-0000-4000-8000-000000000010')) then raise exception 'Revoked access still returns modules';end if;
  if exists(select 1 from public.list_desktop_matter_summaries('ae000000-0000-4000-8000-000000000010')) or exists(select 1 from public.list_desktop_diary_summaries('ae000000-0000-4000-8000-000000000010')) then raise exception 'Revoked access still returns records';end if;
+ begin
+   perform public.create_desktop_court_date('ae000000-0000-4000-8000-000000000010','ae000000-0000-4000-8000-000000000020','Revoked test court date',now()+interval '2 days',now()+interval '49 hours');
+   raise exception 'Revoked user could write a court date';
+ exception when insufficient_privilege then null; end;
 end$$;
 reset role;
 do $$begin
