@@ -33,11 +33,11 @@ grant execute on function private.can_manage_firm_people(uuid) to authenticated;
 
 -- Only HR managers may validate the active account of a prospective employee.
 create function private.can_link_firm_employee(target_firm uuid,target_user uuid) returns boolean
-language sql stable security definer set search_path = '' as $
+language sql stable security definer set search_path = '' as $$
  select private.can_manage_firm_people(target_firm) and (target_user is null or exists(
  select 1 from public.firm_members fm join public.profiles p on p.id=fm.user_id
  where fm.firm_id=target_firm and fm.user_id=target_user and fm.status='active' and p.status='active'))
-$;
+$$;
 revoke all on function private.can_link_firm_employee(uuid,uuid) from public,anon;
 grant execute on function private.can_link_firm_employee(uuid,uuid) to authenticated;
 
