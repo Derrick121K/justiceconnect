@@ -11,7 +11,12 @@ node --input-type=module -e 'import fs from "node:fs";const p="supabase/config.t
 supabase migration new board_pilot_candidate_features
 node --input-type=module -e 'import fs from "node:fs";const paths=fs.readdirSync("supabase/migrations").filter(p=>p.endsWith("_board_pilot_candidate_features.sql"));if(paths.length!==1)throw Error("Unexpected migration file");const changes=["atomic-draft-invoices","specialist-people-registers","compliance-reports","invoice-review"].map(n=>fs.readFileSync("supabase/changes/"+n+".sql","utf8").replace(/^\s*(begin|commit);\s*$/gim,""));fs.writeFileSync("supabase/migrations/"+paths[0],changes.join("\n"));'
 trap 'if [[ -n "${server:-}" ]]; then kill "$server" 2>/dev/null || true; fi; supabase stop --no-backup >/dev/null 2>&1 || true; rm -f Fictional-board-accounts.txt' EXIT
-supabase start --exclude studio,imgproxy,edge-runtime,analytics,vector,pooler > /tmp/jc-board-start.log 2>&1 || { echo "Local Supabase start failed. Inspect runner setup."; exit 1; }
+# Preserve actionable diagnostics while filtering credential-like log lines.
+supabase start --exclude studio,imgproxy,edge-runtime,analytics,vector,pooler > /tmp/jc-board-start.log 2>&1 || {
+  echo "Local Supabase start failed."
+  grep -Ei 'error|failed|invalid|SQLSTATE|migration|not found|health check' /tmp/jc-board-start.log | grep -Eiv 'key|secret|password|token|credential|authorization|bearer|postgres(ql)?://' | tail -n 50 || true
+  exit 1
+}
 supabase migration up --local
 status="$(supabase status --output json)"
 api="$(jq -r '.API_URL' <<< "$status")"

@@ -4,7 +4,7 @@
 
 ## Start on the Windows presentation PC
 
-Prerequisites: Git, Node.js 22+, npm, existing local Supabase CLI, Docker Desktop running. No hosted Supabase connection, paid plan or production credentials are required.
+Prerequisites: Git, Node.js 22+, npm, Docker Desktop running. The launcher and CI use pinned Supabase CLI 2.84.2 for the existing TOML configuration (the first run downloads the CLI if needed). No hosted Supabase connection, paid plan or production credentials are required.
 
     git fetch origin
     git switch feature/private-vault-calendar-release

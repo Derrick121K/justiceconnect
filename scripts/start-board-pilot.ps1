@@ -21,14 +21,12 @@ Run-Checked docker @('info','--format','{{.ServerVersion}}')
 $Existing = & docker ps -a --format '{{.Names}}'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect Docker.' }
 if ($Existing -match 'justiceconnect-board-pilot') { throw 'Board pilot Docker resources already exist. Refusing to reuse them.' }
-$CLI = Get-Command supabase -ErrorAction SilentlyContinue
+# Use the same pinned TOML-compatible CLI as CI; never select an incompatible global executable.
 function Invoke-Supabase {
     param([string[]]$Arguments)
-    if ($CLI) { & $CLI.Source @Arguments }
-    else { & npx.cmd --yes supabase@2.99.0 @Arguments }
-    if ($LASTEXITCODE -ne 0) { throw 'Supabase CLI failed. Make the existing official CLI available. No hosted project is used.' }
+    & npx.cmd --yes supabase@2.84.2 @Arguments
+    if ($LASTEXITCODE -ne 0) { throw 'Pinned Supabase CLI failed. No hosted project is used.' }
 }
-Invoke-Supabase @('--version')
 New-Item -ItemType Directory -Path $Target | Out-Null
 $Archive = Join-Path $Target 'source.zip'
 Run-Checked git @('-C',$Root,'archive','--format=zip',"--output=$Archive",$Commit)
@@ -41,6 +39,7 @@ try {
     if ($Config -notmatch 'project_id = "justiceconnect-board-pilot"') { throw 'Unexpected Supabase configuration.' }
     $Config += [Environment]::NewLine + (@('[studio]','enabled = false','[inbucket]','enabled = false','[analytics]','enabled = false','[db.pooler]','enabled = false') -join [Environment]::NewLine)
     [IO.File]::WriteAllText((Join-Path $Target 'supabase\config.toml'),$Config,[Text.UTF8Encoding]::new($false))
+    Invoke-Supabase @('--version')
     $Before = @(Get-ChildItem 'supabase/migrations' -Filter '*.sql' | Select-Object -ExpandProperty Name)
     Invoke-Supabase @('migration','new','board_pilot_candidate_features')
     $New = @(Get-ChildItem 'supabase/migrations' -Filter '*.sql' | Where-Object { $_.Name -notin $Before })
@@ -51,8 +50,7 @@ try {
     Run-Checked npm.cmd @('ci','--no-audit','--no-fund')
     Invoke-Supabase @('start','--exclude','studio,imgproxy,edge-runtime,analytics,vector,pooler')
     Invoke-Supabase @('migration','up','--local')
-    if ($CLI) { $Status = (& $CLI.Source status --output json | Out-String) | ConvertFrom-Json }
-    else { $Status = (& npx.cmd --yes supabase@2.99.0 status --output json | Out-String) | ConvertFrom-Json }
+    $Status = (& npx.cmd --yes supabase@2.84.2 status --output json | Out-String) | ConvertFrom-Json
     if ($LASTEXITCODE -ne 0 -or $Status.API_URL -notin @($Api,'http://localhost:57421') -or !$Status.ANON_KEY -or !$Status.SERVICE_ROLE_KEY) { throw 'Local stack verification failed.' }
     $Key = (& node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))").Trim()
     if ($Key -notmatch '^[a-f0-9]{64}$') { throw 'Could not generate a local encryption key.' }
