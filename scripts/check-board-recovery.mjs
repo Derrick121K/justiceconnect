@@ -25,6 +25,10 @@ try{
  const expected=query("postgres",fingerprint);
  const ownershipQuery="select n.nspname||'.'||c.relname||':'||pg_get_userbyid(c.relowner) from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('auth','public','private','storage') and c.relkind in ('r','p','v','m','S') order by n.nspname,c.relname;";
  const expectedOwnership=query("postgres",ownershipQuery);
+ const securityQuery="select n.nspname||'.'||c.relname||':'||c.relrowsecurity::text||':'||c.relforcerowsecurity::text from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname in ('public','private','auth','storage') and c.relkind in ('r','p') order by n.nspname,c.relname;";
+ const expectedSecurity=query("postgres",securityQuery);
+ const policyQuery="select schemaname||'.'||tablename||':'||policyname||':'||permissive||':'||roles::text||':'||cmd||':'||coalesce(qual,'')||':'||coalesce(with_check,'') from pg_policies where schemaname in ('public','private','auth','storage') order by schemaname,tablename,policyname;";
+ const expectedPolicies=query("postgres",policyQuery);
  // GraphQL is a provider-managed service, not used by the REST-based app.
  // Exclude only its schemas and extension TOC entries; retain auth/storage,
  // app schemas, their security objects and all other archive entries.
@@ -67,7 +71,26 @@ try{
  console.log("Recovery: role memberships reconstructed");
  const toc=local([bin+"/pg_restore","--list",dump]);
  const entries=toc.split(/\r?\n/);
- const excluded=entries.filter(line=>/^\d+;.*\b(?:EXTENSION - pg_graphql|COMMENT - EXTENSION pg_graphql)\s*$/.test(line));
+ // pg_dump's schema exclusion may leave default ACLs, schema ACLs and
+ // extension-management event triggers referencing provider GraphQL objects.
+ // Exclude those named provider artifacts only. No application tables,
+ // functions, policies or row triggers are skipped.
+ const providerHooks=query("postgres",`select e.evtname
+ from pg_event_trigger e join pg_proc p on p.oid=e.evtfoid
+ join pg_namespace n on n.oid=p.pronamespace
+ where n.nspname='extensions' and
+ (p.proname in ('grant_pg_graphql_access','set_graphql_placeholder') or p.prosrc ilike '%graphql_public%')
+ order by e.evtname;`).split(/\r?\n/).filter(Boolean);
+ if(providerHooks.some(name=>!/^[a-zA-Z0-9_]+$/.test(name)))throw Error("Unexpected provider GraphQL hook name");
+ const excluded=entries.filter(line=>{
+  if(!/^\d+;/.test(line))return false;
+  const entry=line.replace(/^\d+;\s+\d+\s+\d+\s+/,"");
+  if(/^(?:EXTENSION - pg_graphql|COMMENT - EXTENSION pg_graphql)(?:\s|$)/.test(entry))return true;
+  if(/^(?:ACL|DEFAULT ACL|COMMENT|SECURITY LABEL)\s/.test(entry)&&/(?:^|\s)(?:graphql_public|graphql)(?:\s|$)/.test(entry))return true;
+  if(/^EVENT TRIGGER - /.test(entry)&&providerHooks.includes(entry.split(/\s+/)[3]))return true;
+  return false;
+ });
+ console.log("Recovery: excluded "+excluded.length+" provider GraphQL archive entries");
  const restoreList=entries.map(line=>excluded.includes(line)?"; "+line:line).join("\n")+"\n";
  // PostgreSQL can omit CREATE SCHEMA public because initdb supplies it.
  // Verify actual table and table-data entries, rather than a schema TOC entry.
@@ -78,10 +101,12 @@ try{
   }
  }
  local(["sh","-c",'umask 077; cat > "$1"',"sh",work+"/restore.list"],restoreList);
- local([bin+"/pg_restore","--no-password","--exit-on-error","--no-publications","--no-subscriptions","--use-list",work+"/restore.list",...conn,dump]);
+ local([bin+"/pg_restore","--no-password","--exit-on-error","--single-transaction","--no-publications","--no-subscriptions","--use-list",work+"/restore.list",...conn,dump]);
  console.log("Recovery: archive restored");
  if(restored(fingerprint)!==expected)throw Error("Restored business records differ from source.");
  if(restored(ownershipQuery)!==expectedOwnership)throw Error("Restored application object ownership differs from source.");
+ if(restored(securityQuery)!==expectedSecurity)throw Error("Restored RLS flags differ from source.");
+ if(restored(policyQuery)!==expectedPolicies)throw Error("Restored application policies differ from source.");
  const owner=restored("select id from auth.users where email='jc-board-owner-a@example.com';");
  const outsider=restored("select id from auth.users where email='jc-board-owner-b@example.com';");
  if(![owner,outsider].every(x=>/^[0-9a-f-]{36}$/.test(x)))throw Error("Restored fixture users missing.");
@@ -90,7 +115,7 @@ try{
  if(visible(owner)!=="1"||visible(outsider)!=="0")throw Error("Restored tenant access boundary failed.");
  const guards=restored("select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where not t.tgisinternal and t.tgname='require_sensitive_mfa' and c.relnamespace='public'::regnamespace;");
  if(guards!=="13")throw Error("Restored sensitive approval guards missing.");
- writeFileSync("board-recovery-acceptance.json",JSON.stringify({sourceCommit:source,environment:"fictional independent socket-only PostgreSQL recovery cluster",checkedAt:new Date().toISOString(),elapsedSeconds:Math.round((Date.now()-start)/1000),passed:["Logical archive restored into newly initialized independent cluster","Selected business, identity and storage metadata match source","Restored matter tenant separation","13 sensitive MFA triggers restored","Application relation owners match source"],notVerified:["Hosted backup execution","Actual Storage object bytes","Off-site encryption and retention","Hosted disaster recovery","Production RTO/RPO","Source cluster role passwords, role-specific settings, original role grantors and service configuration","Provider GraphQL schemas and extension"]},null,2),{flag:"wx",mode:0o600});
+ writeFileSync("board-recovery-acceptance.json",JSON.stringify({sourceCommit:source,environment:"fictional independent socket-only PostgreSQL recovery cluster",checkedAt:new Date().toISOString(),elapsedSeconds:Math.round((Date.now()-start)/1000),passed:["Logical archive restored into newly initialized independent cluster","Selected business, identity and storage metadata match source","Restored matter tenant separation","13 sensitive MFA triggers restored","Application relation owners match source","All core-schema RLS flags and policy definitions match source"],notVerified:["Hosted backup execution","Actual Storage object bytes","Off-site encryption and retention","Hosted disaster recovery","Production RTO/RPO","Source cluster role passwords, role-specific settings, original role grantors and service configuration","Provider GraphQL schemas and extension"]},null,2),{flag:"wx",mode:0o600});
  console.log("PASS isolated logical recovery rehearsal");
 }finally{
  try{if(started)local([bin+"/pg_ctl","-D",data,"-m","fast","-w","stop"]);}finally{if(created)local(["rm","-rf",work]);}
