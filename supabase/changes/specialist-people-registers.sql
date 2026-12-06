@@ -31,6 +31,18 @@ $$;
 revoke all on function private.can_manage_firm_people(uuid) from public,anon;
 grant execute on function private.can_manage_firm_people(uuid) to authenticated;
 
+-- Keep membership checks scoped to authorized managers without adding direct table grants.
+create function private.can_link_firm_employee(target_firm uuid, target_user uuid)
+returns boolean language sql stable security definer set search_path = '' as $$
+ select private.can_manage_firm_people(target_firm)
+   and (target_user is null or exists(
+     select 1 from public.firm_members fm
+     where fm.firm_id=target_firm and fm.user_id=target_user and fm.status='active'
+   ))
+$$;
+revoke all on function private.can_link_firm_employee(uuid,uuid) from public,anon;
+grant execute on function private.can_link_firm_employee(uuid,uuid) to authenticated;
+
 create table public.practice_employees(
  id uuid primary key default gen_random_uuid(),
  firm_id uuid not null references public.law_firms(id) on delete restrict,
@@ -57,7 +69,7 @@ alter table public.practice_employees enable row level security;
 revoke all on public.practice_employees from public,anon,authenticated;
 grant select,insert(firm_id,user_id,employee_number,full_name,position_title,employment_type,started_on),update(full_name,position_title,employment_type,started_on,status) on public.practice_employees to authenticated;
 create policy employees_read on public.practice_employees for select to authenticated using(private.can_manage_firm_people(firm_id) or private.is_linked_active_employee(firm_id,id));
-create policy employees_insert on public.practice_employees for insert to authenticated with check(created_by=(select auth.uid()) and private.can_manage_firm_people(firm_id) and (user_id is null or exists(select 1 from public.firm_members fm where fm.firm_id=practice_employees.firm_id and fm.user_id=practice_employees.user_id and fm.status='active')));
+create policy employees_insert on public.practice_employees for insert to authenticated with check(created_by=(select auth.uid()) and private.can_link_firm_employee(firm_id,user_id));
 create policy employees_update on public.practice_employees for update to authenticated using(private.can_manage_firm_people(firm_id)) with check(private.can_manage_firm_people(firm_id));
 create trigger employees_updated before update on public.practice_employees for each row execute function public.set_updated_at();
 create trigger employees_audit after insert or update on public.practice_employees for each row execute function private.audit_practice_change();
