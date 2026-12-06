@@ -25,7 +25,7 @@ $CLI = Get-Command supabase -ErrorAction SilentlyContinue
 function Invoke-Supabase {
     param([string[]]$Arguments)
     if ($CLI) { & $CLI.Source @Arguments }
-    else { & npx.cmd --no-install supabase @Arguments }
+    else { & npx.cmd --yes supabase@2.99.0 @Arguments }
     if ($LASTEXITCODE -ne 0) { throw 'Supabase CLI failed. Make the existing official CLI available. No hosted project is used.' }
 }
 Invoke-Supabase @('--version')
@@ -46,13 +46,13 @@ try {
     $New = @(Get-ChildItem 'supabase/migrations' -Filter '*.sql' | Where-Object { $_.Name -notin $Before })
     if ($New.Count -ne 1) { throw 'Expected exactly one generated local migration.' }
     $Parts = @('atomic-draft-invoices.sql','specialist-people-registers.sql','compliance-reports.sql','invoice-review.sql')
-    $Migration = ($Parts | ForEach-Object { Get-Content (Join-Path 'supabase/changes' $_) -Raw }) -join [Environment]::NewLine
+    $Migration = ($Parts | ForEach-Object { (Get-Content (Join-Path 'supabase/changes' $_) -Raw) -replace '(?im)^\s*(begin|commit);\s*$', '' }) -join [Environment]::NewLine
     [IO.File]::WriteAllText($New[0].FullName,$Migration,[Text.UTF8Encoding]::new($false))
     Run-Checked npm.cmd @('ci','--no-audit','--no-fund')
     Invoke-Supabase @('start','--exclude','studio,imgproxy,edge-runtime,analytics,vector,pooler')
     Invoke-Supabase @('migration','up','--local')
     if ($CLI) { $Status = (& $CLI.Source status --output json | Out-String) | ConvertFrom-Json }
-    else { $Status = (& npx.cmd --no-install supabase status --output json | Out-String) | ConvertFrom-Json }
+    else { $Status = (& npx.cmd --yes supabase@2.99.0 status --output json | Out-String) | ConvertFrom-Json }
     if ($LASTEXITCODE -ne 0 -or $Status.API_URL -notin @($Api,'http://localhost:57421') -or !$Status.ANON_KEY -or !$Status.SERVICE_ROLE_KEY) { throw 'Local stack verification failed.' }
     $Key = (& node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))").Trim()
     if ($Key -notmatch '^[a-f0-9]{64}$') { throw 'Could not generate a local encryption key.' }
@@ -67,8 +67,12 @@ try {
     $EnvLines = @("NEXT_PUBLIC_SUPABASE_URL=$Api","NEXT_PUBLIC_SUPABASE_ANON_KEY=$($Status.ANON_KEY)","CREDENTIAL_ENCRYPTION_KEY=$Key","NEXT_PUBLIC_JC_BOARD_PILOT=true")
     [IO.File]::WriteAllLines((Join-Path $Target '.env.local'),$EnvLines,[Text.UTF8Encoding]::new($false))
     Run-Checked npm.cmd @('run','build')
+    Run-Checked npx.cmd @('playwright','install','chromium')
+    $Server = Start-Process -FilePath 'cmd.exe' -ArgumentList @('/d','/c','npm.cmd run start -- --hostname 127.0.0.1 --port 57430') -PassThru -WindowStyle Hidden -RedirectStandardOutput (Join-Path $Target 'board-server.log') -RedirectStandardError (Join-Path $Target 'board-server-error.log')
+    try { Run-Checked node @('scripts/check-board-browser.mjs') }
+    finally { if (!$Server.HasExited) { & taskkill.exe /PID $Server.Id /T /F | Out-Null } }
     Write-Host "Fictional account credentials: $Target\Fictional-board-accounts.txt"
-    Write-Host "Acceptance evidence: $Target\board-pilot-acceptance.json"
+    Write-Host "Acceptance evidence: $Target\board-pilot-acceptance.json and board-browser-acceptance.json"
     Write-Host "Open $App/board-demo in your browser. Keep this terminal open."
     Run-Checked npm.cmd @('run','start','--','--hostname','127.0.0.1','--port','57430')
 } finally {

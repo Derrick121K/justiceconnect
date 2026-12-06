@@ -1,0 +1,48 @@
+name: Board pilot acceptance
+
+on:
+  push:
+    branches: [feature/private-vault-calendar-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: board-pilot-acceptance
+  cancel-in-progress: true
+
+jobs:
+  local-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install pinned local Supabase CLI
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO https://github.com/supabase/cli/releases/download/v2.99.0/supabase_2.99.0_linux_amd64.tar.gz
+          curl -fsSLO https://github.com/supabase/cli/releases/download/v2.99.0/checksums.txt
+          grep 'supabase_2.99.0_linux_amd64.tar.gz$' checksums.txt | sha256sum -c -
+          tar -xzf supabase_2.99.0_linux_amd64.tar.gz supabase
+          sudo install -m 0755 supabase /usr/local/bin/supabase
+          supabase --version
+      - run: npx playwright install --with-deps chromium
+      - name: Run isolated Auth, database and browser acceptance
+        run: bash scripts/check-board-pilot-ci.sh
+      - name: Publish non-secret acceptance evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Board-pilot-acceptance
+          path: |
+            board-pilot-acceptance.json
+            board-browser-acceptance.json
+          if-no-files-found: error
+          retention-days: 7
