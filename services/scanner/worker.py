@@ -17,6 +17,10 @@ def scan(content, mime, expected_size):
     signature = SIGNATURES.get(mime)
     if not signature or len(content) != expected_size or len(content) > LIMIT or not content.startswith(signature):
         return "error"
+    return scan_bytes(content)
+
+
+def scan_bytes(content):
     result = subprocess.run([
         "clamscan", "--stdout", "--no-summary", "--fail-if-cvd-older-than=2",
         "--alert-encrypted=yes", "--alert-exceeds-max=yes", "-",
@@ -26,6 +30,12 @@ def scan(content, mime, expected_size):
     if result.returncode == 0 and result.stdout.rstrip().endswith(b": OK"):
         return "clean"
     raise RuntimeError("Scanner unavailable or signatures out of date")
+
+
+def scanner_self_test():
+    # EICAR is a harmless standardized antivirus test pattern, not malware.
+    test = b"X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*"
+    return scan_bytes(b"JCStudio scanner health test") == "clean" and scan_bytes(test) == "infected"
 
 
 class Queue:
@@ -40,6 +50,10 @@ class Queue:
         })
         self.reauthenticate_at = time.monotonic() + max(0, int(auth["expires_in"])-120)
         self.headers["Authorization"] = "Bearer " + auth["access_token"]
+        self.self_test_due = 0
+
+    def report_health(self, healthy):
+        self.call("/rest/v1/rpc/report_scanner_health", {"self_test_passed": healthy})
 
     def call(self, path, payload=None, raw=False, method=None):
         body = None if payload is None else json.dumps(payload).encode()
@@ -82,6 +96,11 @@ class Queue:
         self.call("/rest/v1/rpc/confirm_quarantine_purge", {"document_id":document_id})
 
     def run(self):
+        if time.monotonic() >= self.self_test_due:
+            if not scanner_self_test():
+                raise RuntimeError("Scanner self-test failed")
+            self.report_health(True)
+            self.self_test_due = time.monotonic() + 300
         cursor = ""
         while True:
             query = {"select":"id,matter_id,storage_path,scan_status,size_bytes,mime_type,created_at",
@@ -104,5 +123,11 @@ if __name__ == "__main__":
                 queue = Queue()
             queue.run()
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            if queue is not None:
+                try:
+                    queue.report_health(False)
+                except (OSError, ValueError, RuntimeError):
+                    pass
+                queue = None
             print("Scan pass interrupted:", type(exc).__name__, file=sys.stderr, flush=True)
         time.sleep(60)
