@@ -126,6 +126,10 @@ export default async function DashboardPage({
       .limit(5),
   ]);
 
+  const [enquiryTotal, unreadTotal] = await Promise.all([
+    db.from("legal_matters").select("id",{count:"exact",head:true}).eq("client_user_id",user.id),
+    db.from("notifications").select("id",{count:"exact",head:true}).eq("user_id",user.id).is("read_at",null),
+  ]);
   const firmMemberships = (firmData ?? []) as FirmMembershipRow[];
   const { data: credentialData } = practitioner
     ? await db
@@ -181,6 +185,13 @@ export default async function DashboardPage({
           </Link>
         </div>
 
+        <section className="jcs-client-services" aria-label="Your legal services">
+          <Link href="/cases/new"><FilePlus2 size={22}/><b>New legal request</b><span>Start an enquiry securely</span></Link>
+          <Link href="/messages"><Scale size={22}/><b>Secure messages</b><span>Contact your legal professional</span></Link>
+          <Link href="/consultations"><Users size={22}/><b>Consultations</b><span>Manage your appointments</span></Link>
+          <Link href="/lawyers"><ShieldCheck size={22}/><b>Find a professional</b><span>Browse verified listings</span></Link>
+        </section>
+        <div className="jcs-client-summary"><span><b>{enquiryTotal.count ?? "—"}</b> total enquiries</span><span><b>{unreadTotal.count ?? "—"}</b> unread notifications</span><span>Confidential client workspace</span></div>
         <div className="workspace-grid">
           <section className="workspace-main">
             <div className="dash-card">
@@ -189,7 +200,7 @@ export default async function DashboardPage({
                   <h2>Your legal enquiries</h2>
                   <p>Private matters submitted from your account.</p>
                 </div>
-                <span className="dash-count">{matters?.length ?? 0}</span>
+                <span className="dash-count">{enquiryTotal.count ?? "—"}</span>
               </div>
               {matters?.length ? (
                 <div className="matter-list">
