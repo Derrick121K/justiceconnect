@@ -80,6 +80,7 @@ for(const [key] of accounts){
   const verify=await db.auth.mfa.verify({factorId:factor,challengeId:challenge.data.id,code:pilotTotp(users[key].totp)});assert(!verify.error,key+" verifies fictional authenticator");
   const elevated=await db.rpc(key==="platform"?"is_super_admin":"has_role",key==="platform"?{}:{required_role:"compliance_officer"});
   assert(!elevated.error&&elevated.data===true,key+" AAL2 privilege confirmed by database");
+  const live=await db.rpc("platform_session_verified");assert(!live.error&&live.data===true,key+" live verified session confirmed");
  }
 }
 async function expectCount(query,count,label){const r=await query;assert(!r.error&&r.data?.length===count,label);}

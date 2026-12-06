@@ -12,6 +12,8 @@ set search_path=public,extensions;
 create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,raw_user_meta_data jsonb);
 create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
 create function auth.jwt() returns jsonb language sql stable as $$select coalesce(nullif(current_setting('request.jwt.claims',true),''),'{}')::jsonb$$;
+create table auth.sessions(id uuid primary key,user_id uuid not null references auth.users(id));
+create table auth.mfa_factors(id uuid primary key,user_id uuid not null references auth.users(id),status text not null);
 grant usage on schema auth,storage to authenticated,anon;
 create table storage.buckets(id text primary key,name text,public boolean,file_size_limit bigint,allowed_mime_types text[]);
 create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,unique(bucket_id,name));
@@ -56,5 +58,7 @@ await db.exec(await fs.readFile(new URL("../../supabase/changes/internal-signatu
 await db.exec(await fs.readFile(new URL("./internal-signature-roles.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("../../supabase/changes/platform-mfa.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("./platform-mfa-roles.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("../../supabase/changes/platform-session.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("./platform-session-roles.sql", import.meta.url), "utf8"));
 console.log("Passed");
 }catch(e){console.error(e.message, e.detail, e.where, e.hint);process.exitCode=1} finally{await db.close()}
