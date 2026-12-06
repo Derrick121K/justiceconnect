@@ -51,5 +51,7 @@ await db.exec(await fs.readFile(new URL("../../supabase/changes/specialist-stage
 await db.exec(await fs.readFile(new URL("./specialist-stage-roles.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("../../supabase/changes/firm-document-templates.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("./firm-template-roles.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("../../supabase/changes/internal-signatures.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("./internal-signature-roles.sql", import.meta.url), "utf8"));
 console.log("Passed");
 }catch(e){console.error(e.message, e.detail, e.where, e.hint);process.exitCode=1} finally{await db.close()}
