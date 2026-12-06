@@ -1,5 +1,6 @@
 import {createClient} from "@supabase/supabase-js";
 import {randomBytes} from "node:crypto";
+import {pilotTotp} from "./pilot-totp.mjs";
 import {spawnSync} from "node:child_process";
 import {readFileSync,writeFileSync,existsSync} from "node:fs";
 const url=process.env.NEXT_PUBLIC_SUPABASE_URL,anon=process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,secret=process.env.JC_BOARD_LOCAL_SERVICE_ROLE,commit=process.env.JC_BOARD_SOURCE_COMMIT;
@@ -68,6 +69,12 @@ for(const [key] of accounts){
  const db=createClient(url,anon,opts);
  const {data,error}=await db.auth.signInWithPassword({email:users[key].email,password:users[key].password});
  assert(!error&&data.user?.id===id(key),key+" authenticated via local Auth");clients[key]=db;
+ if(["compliance","platform"].includes(key)){
+  const enrollment=await db.auth.mfa.enroll({factorType:"totp"});assert(!enrollment.error&&!!enrollment.data,key+" enrolls fictional authenticator");
+  const factor=enrollment.data.id;users[key].totp=enrollment.data.totp.secret;
+  const challenge=await db.auth.mfa.challenge({factorId:factor});assert(!challenge.error&&!!challenge.data,key+" receives MFA challenge");
+  const verify=await db.auth.mfa.verify({factorId:factor,challengeId:challenge.data.id,code:pilotTotp(users[key].totp)});assert(!verify.error,key+" verifies fictional authenticator");
+ }
 }
 async function expectCount(query,count,label){const r=await query;assert(!r.error&&r.data?.length===count,label);}
 await expectCount(clients.ownerA.from("practice_matters").select("id").eq("id",MA),1,"Firm A can read its matter");
@@ -90,6 +97,6 @@ await expectCount(clients.clientB.from("compliance_reports").select("id").eq("id
 await expectCount(createClient(url,anon,opts).rpc("search_practitioner_directory",{search_text:"Fictional Practitioner"}),2,"Public directory shows fictional practitioners");
 const audit=await clients.platform.from("audit_events").select("id").limit(1);
 assert(!audit.error&&audit.data?.length>0,"Platform administrator reads audit metadata");
-writeFileSync("Fictional-board-accounts.txt",["FICTIONAL LOCAL PRESENTATION ONLY — NEVER USE ON HOSTED SERVICE","App: http://127.0.0.1:57430/board-demo","Commit: "+commit,"",...accounts.flatMap(([key])=>[users[key].name,users[key].email,users[key].password,""])].join("\n"),{flag:"wx",mode:0o600});
+writeFileSync("Fictional-board-accounts.txt",["FICTIONAL LOCAL PRESENTATION ONLY — NEVER USE ON HOSTED SERVICE","App: http://127.0.0.1:57430/board-demo","Commit: "+commit,"",...accounts.flatMap(([key])=>[users[key].name,users[key].email,users[key].password,...(users[key].totp?["Fictional TOTP setup key: "+users[key].totp]:[]),""])].join("\n"),{flag:"wx",mode:0o600});
 writeFileSync("board-pilot-acceptance.json",JSON.stringify({sourceCommit:commit,environment:"isolated fictional loopback pilot",checkedAt:new Date().toISOString(),passed:evidence,notVerified:["Windows installer signature","real client production security","statutory payroll","regulated trust accounting","payment provider","electronic signatures","browser workflow acceptance"]},null,2),{flag:"wx",mode:0o600});
 console.log("Local Auth/API acceptance passed. Credentials saved locally without printing.");

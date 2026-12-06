@@ -1,4 +1,5 @@
 import {chromium} from "@playwright/test";
+import {pilotTotp} from "./pilot-totp.mjs";
 import {readFileSync,writeFileSync} from "node:fs";
 const base="http://127.0.0.1:57430";
 if(process.env.NEXT_PUBLIC_JC_BOARD_PILOT!=="true"||process.env.NEXT_PUBLIC_SUPABASE_URL!=="http://127.0.0.1:57421")throw Error("Only isolated board pilot may be tested.");
@@ -25,7 +26,19 @@ async function account(alias,run){
   await page.getByLabel("Email address").fill(email);await page.getByLabel("Password",{exact:true}).fill(credentials[index+1]);
   await page.getByRole("button",{name:"Sign in securely"}).click();
   await page.waitForURL(url=>url.pathname==="/dashboard",{timeout:20000});
-  checks.push(alias+" browser sign-in");await run(page);
+  checks.push(alias+" browser sign-in");
+  if(["compliance","platform"].includes(alias)){
+   const destination=alias==="platform"?"/platform-admin":"/admin";
+   await page.goto(base+destination,{waitUntil:"domcontentloaded"});
+   await page.waitForURL(url=>url.pathname==="/security/mfa",{timeout:15000});
+   checks.push(alias+" AAL1 blocked from privileged workspace");
+   const key=credentials[index+2]?.replace("Fictional TOTP setup key: ","");if(!key)throw Error("Missing fictional MFA setup key");
+   await page.getByLabel("Authenticator code").fill(pilotTotp(key));
+   await page.getByRole("button",{name:"Verify authenticator"}).click();
+   await page.waitForURL(url=>url.pathname===destination,{timeout:20000});
+   checks.push(alias+" actual TOTP verification");
+  }
+  await run(page);
  }finally{await context.close();}
 }
 try{
