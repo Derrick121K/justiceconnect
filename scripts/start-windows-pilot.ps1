@@ -66,8 +66,6 @@ Copy-Item -Path (Join-Path $repo 'supabase\migrations') -Destination $pilotSupab
 if (!$RevokeFirstFirm) {
   & npx.cmd --yes $cli --workdir $pilot start
   if ($LASTEXITCODE -ne 0) { throw 'The dedicated local pilot database did not start.' }
-  & npx.cmd --yes $cli --workdir $pilot migration up --local
-  if ($LASTEXITCODE -ne 0) { throw 'The local pilot migrations did not finish.' }
 }
 $statusText = (& npx.cmd --yes $cli --workdir $pilot status --output json) -join "`n"
 if ($LASTEXITCODE -ne 0) { throw 'The local pilot database is not running.' }
@@ -75,6 +73,10 @@ $status = $statusText | ConvertFrom-Json
 $pilotUrl = [uri]$status.API_URL
 if ($pilotUrl.Scheme -ne 'http' -or $pilotUrl.Host -notin @('localhost','127.0.0.1') -or $pilotUrl.Port -ne 56421) {
   throw 'Refusing any API other than the dedicated loopback pilot.'
+}
+if (!$RevokeFirstFirm) {
+  & npx.cmd --yes $cli --workdir $pilot migration up
+  if ($LASTEXITCODE -ne 0) { throw 'The local pilot migrations did not finish.' }
 }
 $env:NEXT_PUBLIC_SUPABASE_URL = 'http://127.0.0.1:56421'
 $env:NEXT_PUBLIC_SUPABASE_ANON_KEY = if ($status.PUBLISHABLE_KEY) { $status.PUBLISHABLE_KEY } else { $status.ANON_KEY }
