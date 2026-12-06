@@ -2,7 +2,7 @@ name: JCStudio Windows installer
 
 on:
   push:
-    branches: [feature/connected-legal-suite]
+    branches: [feature/connected-legal-suite, feature/jcstudio-production-workflows-20261206]
   workflow_dispatch:
 
 permissions:
