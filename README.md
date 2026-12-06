@@ -8,6 +8,10 @@ The connected product suite has four surfaces: **JusticeConnect** (marketplace a
 
 > This repository is a substantial application foundation, not a representation that the service is ready to accept real client matters. Production use requires a configured Supabase project, complete place-data import, security testing, POPIA work, professional-conduct review and operational staffing.
 
+## Board presentation pilot
+
+See [docs/BOARD_PILOT.md](docs/BOARD_PILOT.md) for the isolated fictional-data Windows pilot. It is not a commercial production release.
+
 ## Included application
 
 - Responsive public home page and premium legal design system.

@@ -68,6 +68,8 @@ export default async function CredentialsPage({
 
   const credentials = (data ?? []) as CredentialRow[];
   const today = currentSouthAfricanDate();
+  const horizon = currentSouthAfricanDate(new Date(Date.parse(today+"T12:00:00Z")+30*86400000));
+  const renewal = credentials.filter(c=>c.verification_status==="verified" && c.expires_at && c.expires_at>=today && c.expires_at<=horizon);
 
   return (
     <FormShell
@@ -75,6 +77,7 @@ export default async function CredentialsPage({
       intro="Submit current registration or professional evidence for an independent compliance review. Registration numbers are encrypted before storage."
     >
       <FormError error={error} />
+      {renewal.map(c=><p className="form-alert" key={c.id}>{credentialLabels[c.credential_type] ?? c.credential_type} expires on {c.expires_at}. Submit replacement evidence for review.</p>)}
       {message && <p className="form-alert success">{message}</p>}
 
       <form action={submitCredential} className="stack-form">

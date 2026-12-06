@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feature/connected-legal-suite, feature/jcstudio-production-workflows-20261206]
   pull_request:
-    branches: [main, feature/production-readiness]
+    branches: [main, feature/production-readiness, feature/jcstudio-production-workflows-20261206]
   workflow_dispatch:
 
 permissions:
@@ -44,6 +44,14 @@ jobs:
 
       - name: Check repository invariants
         run: npm run check:static
+
+      - name: Test private scanner decisions
+        run: python3 -B -m unittest discover -s services/scanner
+
+      - name: Verify migrations and vault permissions in isolated PostgreSQL
+        run: |
+          npm ci --prefix tests/database --no-audit --no-fund
+          node tests/database/run.mjs
 
       - name: Type-check
         run: npm run typecheck

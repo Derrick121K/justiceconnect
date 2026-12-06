@@ -1,0 +1,9 @@
+{
+  "name": "justiceconnect-database-checks",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.1",
+    "@electric-sql/pglite-postgis": "0.3.1"
+  }
+}

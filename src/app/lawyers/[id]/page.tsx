@@ -4,25 +4,8 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { firstRelated, type Related } from "@/lib/types/relations";
-
-type NamedRelation = Related<{ name: string | null }>;
-type PractitionerProfileRow = {
-  id: string;
-  public_name: string;
-  practitioner_type: string;
-  biography: string | null;
-  years_experience: number | null;
-  accepts_remote_matters: boolean;
-  practitioner_practice_areas: Array<{
-    practice_areas: Related<{ name: string | null }>;
-  }> | null;
-  practitioner_service_areas: Array<{
-    provinces: NamedRelation;
-    municipalities: NamedRelation;
-    places: NamedRelation;
-  }> | null;
-};
+import type { DirectoryProfile } from "@/lib/directory";
+import { isUuid } from "@/lib/form-data";
 
 export default async function LawyerProfile({
   params,
@@ -33,28 +16,13 @@ export default async function LawyerProfile({
   if (!isSupabaseConfigured) notFound();
 
   const db = await createClient();
-  const { data } = await db
-    .from("practitioners")
-    .select(
-      "id,public_name,practitioner_type,biography,years_experience,accepts_remote_matters,practitioner_practice_areas(practice_areas(name)),practitioner_service_areas(provinces(name),municipalities(name),places(name))",
-    )
-    .eq("id", id)
-    .eq("verification_status", "verified")
-    .eq("profile_visibility", true)
-    .maybeSingle();
-  if (!data) notFound();
-
-  const profile = data as PractitionerProfileRow;
-  const areas = (profile.practitioner_practice_areas ?? [])
-    .map((link) => firstRelated(link.practice_areas)?.name)
-    .filter((name): name is string => Boolean(name));
-  const locations = (profile.practitioner_service_areas ?? [])
-    .flatMap((serviceArea) => [
-      firstRelated(serviceArea.provinces)?.name,
-      firstRelated(serviceArea.municipalities)?.name,
-      firstRelated(serviceArea.places)?.name,
-    ])
-    .filter((name): name is string => Boolean(name));
+  if (!isUuid(id)) notFound();
+  const {data,error} = await db.rpc("search_practitioner_directory",{profile_id:id});
+  if (error) throw new Error("Practitioner profile unavailable");
+  const profile: DirectoryProfile | undefined = data?.[0];
+  if (!profile) notFound();
+  const areas = profile.practice_names;
+  const locations = profile.location_names;
 
   return (
     <main className="directory-page">

@@ -1,0 +1,53 @@
+name: Board pilot acceptance
+
+on:
+  push:
+    branches: [feature/private-vault-calendar-release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: board-pilot-acceptance
+  cancel-in-progress: true
+
+jobs:
+  local-pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Install pinned local Supabase CLI
+        run: |
+          # Use the pinned Go CLI that supports the repository's TOML configuration.
+          cli_dir="$(mktemp -d "$RUNNER_TEMP/jc-cli.XXXXXX")"
+          curl -fsSL --retry 3 https://github.com/supabase/cli/releases/download/v2.84.2/supabase_linux_amd64.tar.gz -o "$cli_dir/supabase.tar.gz"
+          echo "620a5f6ea7b60f9b4fe112a5d72464ea0e53d04022035641674a2e6d121e0eb5  $cli_dir/supabase.tar.gz" | sha256sum -c -
+          tar -xzf "$cli_dir/supabase.tar.gz" -C "$cli_dir" supabase
+          sudo install -m 0755 "$cli_dir/supabase" /usr/local/bin/supabase
+          cd "$GITHUB_WORKSPACE"
+          supabase --version
+          supabase start --help >/dev/null
+          supabase migration new --help >/dev/null
+      - run: npx playwright install --with-deps chromium
+      - name: Run isolated Auth, database and browser acceptance
+        run: bash scripts/check-board-pilot-ci.sh
+      - name: Publish non-secret acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Board-pilot-acceptance
+          path: |
+            board-pilot-acceptance.json
+            board-browser-acceptance.json
+            board-recovery-acceptance.json
+          if-no-files-found: warn
+          retention-days: 7

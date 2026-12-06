@@ -1,0 +1,15 @@
+"use client";
+import {useEffect,useState} from "react";
+import {documentTemplates,isDocumentTemplate,type TemplateKey} from "@/lib/document-templates";
+export default function DocumentStudio({firmName}:{firmName:string}){
+ const [template,setTemplate]=useState<TemplateKey>("engagement");const [firm,setFirm]=useState(firmName);const [reference,setReference]=useState("");const [recipient,setRecipient]=useState("");const [fields,setFields]=useState<Record<string,string>>({});const [logo,setLogo]=useState("");const [error,setError]=useState("");
+ useEffect(()=>()=>{if(logo)URL.revokeObjectURL(logo)},[logo]);
+ const document=documentTemplates[template];
+ const ready=firm.trim().length>=2&&recipient.trim().length>=2&&document.sections.every(section=>(fields[section]??"").trim().length>0);
+ return <><div className="jcs-document-controls jcs-doc-editor"><label>Document type<select value={template} onChange={e=>{if(isDocumentTemplate(e.target.value)){setTemplate(e.target.value);setFields({});}}}>{Object.entries(documentTemplates).map(([id,t])=><option key={id} value={id}>{t.title}</option>)}</select></label><label>Firm / company<input value={firm} maxLength={160} onChange={e=>setFirm(e.target.value)}/></label><label>Recipient / subject<input value={recipient} maxLength={160} onChange={e=>setRecipient(e.target.value)}/></label><label>Reference<input value={reference} maxLength={80} onChange={e=>setReference(e.target.value)}/></label><label>Firm logo (PNG or JPEG)<input type="file" accept="image/png,image/jpeg" onChange={e=>{const file=e.target.files?.[0];if(!file){setLogo("");setError("");return;}if(!["image/png","image/jpeg"].includes(file.type)||file.size>2097152){setError("Select PNG or JPEG under 2 MB.");setLogo("");e.target.value="";return;}setError("");setLogo(URL.createObjectURL(file));}}/></label>{error&&<p role="alert">{error}</p>}
+ {document.sections.map(section=><label key={section}>{section}<textarea rows={3} value={fields[section]??""} maxLength={10000} onChange={e=>setFields(old=>({...old,[section]:e.target.value}))}/></label>)}
+ <p>Enter your own reviewed wording. This editor does not generate legal advice, certify documents, store drafts or calculate statutory deadlines. Changing the template clears its section text.</p><button className="btn btn-gold" type="button" disabled={!ready} onClick={()=>window.print()}>Print / save draft PDF</button></div>
+ <article className="jcs-print-document"><header><div>{logo&&
+ // eslint-disable-next-line @next/next/no-img-element
+ <img src={logo} className="jcs-doc-logo" alt="Firm logo"/>}<h2>{firm||"Firm name"}</h2><p>{recipient||"Recipient / subject"}</p></div><div><h1>{document.title}</h1><p>Reference: {reference||"Not assigned"}</p><strong>DRAFT — NOT EXECUTED</strong></div></header>{document.sections.map((section,i)=><section key={section}><h2>{i+1}. {section}</h2><p className="jcs-preserve">{fields[section]||"Awaiting reviewed wording."}</p></section>)}<footer className="jcs-document-footer">Prepared in JCStudio. Draft requiring professional review. No signature, witnessing, attestation, issuance or payment verification is implied.</footer></article></>;
+}

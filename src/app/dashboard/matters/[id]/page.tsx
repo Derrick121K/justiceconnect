@@ -77,6 +77,7 @@ export default async function MatterDetail({
       .eq("matter_id", id),
   ]);
 
+  const mandateResult=await db.from("mandates").select("id,engagement_status,accepted_at,created_at").eq("matter_id",id).eq("client_user_id",user.id).order("created_at",{ascending:false});
   const candidates = (candidateData ?? []) as PractitionerCandidate[];
   const interests = (interestData ?? []) as CaseInterestRow[];
   const disclosures = (disclosureData ?? []) as MatterDisclosureRow[];
@@ -108,6 +109,7 @@ export default async function MatterDetail({
 
         <div className="workspace-grid">
           <section className="workspace-main">
+            <div className="dash-card"><h2>Your engagement status</h2>{mandateResult.error?<p role="alert">Engagement status unavailable.</p>:mandateResult.data?.length?mandateResult.data.map(m=><div className="notification-row" key={m.id}><b>{m.engagement_status.replaceAll("_"," ")}</b><small>Opened {new Date(m.created_at).toLocaleDateString("en-ZA")}{m.accepted_at?" · Accepted "+new Date(m.accepted_at).toLocaleDateString("en-ZA"):""}</small></div>):<p>No engagement recorded yet. An introduction or consultation does not establish a legal mandate.</p>}<Link href="/messages" className="quick-link">Contact your legal professional →</Link></div>
             <div className="dash-card">
               <h2>Initial matching summary</h2>
               <p>{matter.public_summary}</p>

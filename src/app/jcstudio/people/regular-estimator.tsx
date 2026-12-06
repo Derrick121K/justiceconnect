@@ -1,0 +1,9 @@
+"use client";
+import {useState} from "react";
+import {parseRand,formatMinor} from "@/lib/billing-preview";
+import {estimateRegularPayroll} from "@/lib/regular-payroll";
+export default function RegularPayrollEstimator(){
+ const [gross,setGross]=useState("15000.00"),[month,setMonth]=useState("2026-12"),[age,setAge]=useState("under65");
+ const minor=parseRand(gross),result=minor===null?null:estimateRegularPayroll(minor,month,age);
+ return <section className="jcstudio-panel"><h2>2026/27 regular salary PAYE and UIF estimator</h2><p>Estimates only for a constant monthly taxable salary with no adjustments, exemptions, medical credits, other remuneration, retirement deductions or tax directives. An authorised payroll professional must confirm the statutory deductions before recording them.</p><div className="jcstudio-inline-form"><label>Monthly taxable gross (R)<input value={gross} inputMode="decimal" onChange={e=>setGross(e.target.value)}/></label><label>Tax period<input type="month" value={month} min="2026-03" max="2027-02" onChange={e=>setMonth(e.target.value)}/></label><label>Age at tax-year end<select value={age} onChange={e=>setAge(e.target.value)}><option value="under65">Under 65</option><option value="65to74">65–74</option><option value="75plus">75 and older</option></select></label></div>{result?<dl><dt>Estimated PAYE</dt><dd>{formatMinor(result.payeMinor)}</dd><dt>Employee UIF (if liable)</dt><dd>{formatMinor(result.uifMinor)}</dd><dt>Employer UIF (if liable)</dt><dd>{formatMinor(result.employerUifMinor)}</dd><dt>Estimated net</dt><dd>{formatMinor(result.netMinor)}</dd></dl>:<p role="alert">Enter valid remuneration and a supported tax period.</p>}<p>Sources: <a href="https://www.sars.gov.za/tax-rates/income-tax/rates-of-tax-for-individuals/">SARS rates and rebates</a> and <a href="https://www.sars.gov.za/types-of-tax/unemployment-insurance-fund/">SARS UIF</a>. No payroll entry or payment is automatically created.</p></section>;
+}

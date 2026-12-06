@@ -3,82 +3,29 @@ import { MapPin, Search, ShieldCheck } from "lucide-react";
 import { SiteHeader } from "@/components/site-header";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
-import { firstRelated, type Related } from "@/lib/types/relations";
+import type { DirectoryProfile } from "@/lib/directory";
 
-type NamedRelation = Related<{ name: string | null; slug?: string | null }>;
-type PractitionerDirectoryRow = {
-  id: string;
-  public_name: string;
-  practitioner_type: string;
-  biography: string | null;
-  years_experience: number | null;
-  accepts_remote_matters: boolean;
-  practitioner_service_areas: Array<{
-    provinces: NamedRelation;
-    municipalities: NamedRelation;
-    places: NamedRelation;
-  }> | null;
-  practitioner_practice_areas: Array<{
-    practice_areas: NamedRelation;
-  }> | null;
-};
-
-function practitionerLocationText(practitioner: PractitionerDirectoryRow): string {
-  return (practitioner.practitioner_service_areas ?? [])
-    .flatMap((serviceArea) => [
-      firstRelated(serviceArea.provinces)?.name,
-      firstRelated(serviceArea.municipalities)?.name,
-      firstRelated(serviceArea.places)?.name,
-    ])
-    .filter((name): name is string => Boolean(name))
-    .join(" ")
-    .toLowerCase();
-}
-
-function practitionerPracticeText(practitioner: PractitionerDirectoryRow): string {
-  return (practitioner.practitioner_practice_areas ?? [])
-    .map((link) => {
-      const practiceArea = firstRelated(link.practice_areas);
-      return `${practiceArea?.name ?? ""} ${practiceArea?.slug ?? ""}`;
-    })
-    .join(" ")
-    .toLowerCase();
-}
-
-export default async function LawyersPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ q?: string; location?: string; practice?: string }>;
+export default async function LawyersPage({searchParams}: {
+  searchParams: Promise<{q?:string; location?:string; practice?:string; remote?:string; page?:string}>;
 }) {
-  const { q = "", location = "", practice = "" } = await searchParams;
-  let rows: PractitionerDirectoryRow[] = [];
-
+  const params = await searchParams;
+  const q = String(params.q ?? "").slice(0,160);
+  const location = String(params.location ?? "").slice(0,160);
+  const practice = String(params.practice ?? "").slice(0,120);
+  const remote = params.remote === "yes";
+  const page = Math.max(1,Math.min(100000,Number.parseInt(String(params.page),10) || 1));
+  const pageUrl = (n:number) => "/lawyers?" + new URLSearchParams({q,location,practice,remote:remote?"yes":"",page:String(n)});
+  let rows: DirectoryProfile[] = [];
+  let failed = false, hasNext = false;
   if (isSupabaseConfigured) {
     const db = await createClient();
-    const { data } = await db
-      .from("practitioners")
-      .select(
-        "id,public_name,practitioner_type,biography,years_experience,accepts_remote_matters,practitioner_service_areas(province_id,provinces(name),municipalities(name),places(name)),practitioner_practice_areas(practice_areas(name,slug))",
-      )
-      .eq("verification_status", "verified")
-      .eq("profile_visibility", true)
-      .order("public_name")
-      .limit(100);
-
-    rows = ((data ?? []) as PractitionerDirectoryRow[]).filter((practitioner) => {
-      const queryText = `${practitioner.public_name} ${practitioner.biography ?? ""}`.toLowerCase();
-      const queryMatches = !q || queryText.includes(q.toLowerCase());
-      const locationText = practitionerLocationText(practitioner);
-      const locationMatches =
-        !location ||
-        locationText.includes(location.toLowerCase()) ||
-        practitioner.accepts_remote_matters;
-      const practiceMatches =
-        !practice || practitionerPracticeText(practitioner).includes(practice.toLowerCase());
-      return queryMatches && locationMatches && practiceMatches;
+    const {data,error} = await db.rpc("search_practitioner_directory",{
+      search_text:q, location_text:location, practice_text:practice, remote_only:remote, page_offset:(page-1)*20
     });
+    failed = Boolean(error);
+    hasNext = (data?.length ?? 0) > 20;
+    rows = (data ?? []).slice(0,20);
   }
-
   return (
     <main className="directory-page">
       <SiteHeader />
@@ -101,6 +48,8 @@ export default async function LawyersPage({
               <MapPin size={17} />
               <input name="location" defaultValue={location} placeholder="City, town or province" />
             </label>
+            <label><input name="practice" defaultValue={practice} placeholder="Practice area" aria-label="Practice area"/></label>
+            <label><input name="remote" type="checkbox" value="yes" defaultChecked={remote}/> Remote available</label>
             <button className="btn btn-gold">Search</button>
           </form>
         </div>
@@ -110,7 +59,7 @@ export default async function LawyersPage({
         <div className="section-heading">
           <div>
             <div className="eyebrow dark">PRACTITIONER DIRECTORY</div>
-            <h2>{rows.length} matching profiles</h2>
+            <h2>Practitioner results</h2>
           </div>
           <span className="privacy-chip">
             <ShieldCheck size={14} /> Verified profiles only
@@ -124,12 +73,10 @@ export default async function LawyersPage({
               practitioner profiles to publish results.
             </p>
           </div>
-        ) : rows.length ? (
+        ) : failed ? <p role="alert">Directory search is temporarily unavailable.</p> : rows.length ? (
           <div className="profile-grid">
             {rows.map((practitioner) => {
-              const practiceNames = (practitioner.practitioner_practice_areas ?? [])
-                .map((link) => firstRelated(link.practice_areas)?.name)
-                .filter((name): name is string => Boolean(name));
+              const practiceNames = practitioner.practice_names;
               return (
                 <article className="profile-card" key={practitioner.id}>
                   <div className="profile-avatar">
@@ -168,6 +115,7 @@ export default async function LawyersPage({
             </Link>
           </div>
         )}
+        <nav aria-label="Search results pages">{page>1 && <Link href={pageUrl(page-1)}>Previous page </Link>}{hasNext && <Link href={pageUrl(page+1)}>Next page</Link>}</nav>
       </section>
     </main>
   );
