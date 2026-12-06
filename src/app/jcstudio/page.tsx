@@ -65,7 +65,7 @@ export default async function JCStudioPage() {
       <Link className="jcstudio-nav" href="/jcstudio/intake"><ArrowUpRight size={17}/> Accepted mandates</Link>
       <Link className="jcstudio-nav" href="/jcstudio/diary"><CalendarDays size={17}/> Practice diary</Link>
       <Link className="jcstudio-nav" href="/jcstudio/time"><Clock3 size={17}/> Time recording</Link>
-      <Link className="jcstudio-nav" href="/jcstudio/billing"><Wallet size={17}/> Billing workspace</Link><Link className="jcstudio-nav" href="/jcstudio/documents/studio"><FileText size={17}/> Document Studio</Link><Link className="jcstudio-nav" href="/jcstudio/people"><Users size={17}/> People & payroll</Link><div className="jcstudio-side-label">CONNECTED SYSTEMS</div>
+      <Link className="jcstudio-nav" href="/jcstudio/billing"><Wallet size={17}/> Billing workspace</Link><Link className="jcstudio-nav" href="/jcstudio/accounting"><Wallet size={17}/> Business accounting</Link><Link className="jcstudio-nav" href="/jcstudio/documents/studio"><FileText size={17}/> Document Studio</Link><Link className="jcstudio-nav" href="/jcstudio/people"><Users size={17}/> People & payroll</Link><div className="jcstudio-side-label">CONNECTED SYSTEMS</div>
       <Link className="jcstudio-nav" href="/dashboard"><Scale size={17}/> JusticeConnect</Link>
       <Link className="jcstudio-nav" href="/compliance"><ShieldCheck size={17}/> Compliance Centre</Link>
       <Link className="jcstudio-nav" href="/platform-admin"><Users size={17}/> Platform Administration</Link>
