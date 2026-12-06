@@ -71,7 +71,12 @@ create function private.vault_security_summary()
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare result jsonb;
 begin
- if not private.is_super_admin() then raise exception 'Security overview denied' using errcode='42501';end if;
+ if not private.is_super_admin()
+ or coalesce(auth.jwt()->>'aal','')<>'aal2'
+ or not exists(select 1 from auth.sessions s where s.id::text=auth.jwt()->>'session_id' and s.user_id=auth.uid())
+ or not exists(select 1 from auth.mfa_factors f where f.user_id=auth.uid() and f.status='verified')
+ or not exists(select 1 from public.profiles p where p.id=auth.uid() and p.status='active')
+ then raise exception 'Security overview denied' using errcode='42501';end if;
  select jsonb_build_object(
  'manual_intake_enabled',coalesce((select intake_open from private.vault_settings where singleton),false),
  'effective_intake_enabled',private.vault_intake_open(),
