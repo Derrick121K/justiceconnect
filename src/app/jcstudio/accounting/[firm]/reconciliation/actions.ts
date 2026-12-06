@@ -19,3 +19,12 @@ export async function matchLine(form:FormData){
  const {error}=await db.rpc("match_bank_line",{target_line:line,target_entry:entry,review_note:note});
  redirect(url+(error?"?error=denied":"?saved=1"));
 }
+
+export async function closePeriod(form:FormData){
+ const firm=readFormText(form,"firm_id");if(!isUuid(firm))redirect("/jcstudio/accounting");
+ const url="/jcstudio/accounting/"+firm+"/reconciliation",comparison=readFormText(form,"comparison_id"),note=readFormText(form,"note");
+ if(!isUuid(comparison)||note.length<5||note.length>500||form.get("confirmed")!=="yes")redirect(url+"?error=invalid");
+ const db=await createClient();const {data:{user}}=await db.auth.getUser();if(!user)redirect("/login");
+ const {error}=await db.rpc("close_bank_period",{target_comparison:comparison,review_note:note});
+ redirect(url+(error?"?error=denied":"?saved=1"));
+}
