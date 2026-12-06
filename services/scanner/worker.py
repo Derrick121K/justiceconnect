@@ -115,7 +115,23 @@ class Queue:
             cursor = rows[-1]["id"]
 
 
+def self_test_main():
+    """Credential-free preflight; never contacts Supabase or reports a heartbeat."""
+    try:
+        if not scanner_self_test():
+            raise RuntimeError("Scanner self-test failed")
+    except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+        print("FAIL scanner engine or signatures:", type(exc).__name__, file=sys.stderr)
+        return 1
+    print("PASS real ClamAV clean and EICAR self-test; signature age enforced")
+    return 0
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--self-test"]:
+        sys.exit(self_test_main())
+    if sys.argv[1:]:
+        sys.exit("Unsupported argument")
     queue = None
     while True:
         try:

@@ -7,3 +7,16 @@ Validate in an isolated environment with fictional files. Check a permitted PDF,
 For Docker on an existing JMSE host, put the four worker variables in a local services/scanner/.env, restrict that file to the operator, and run `docker compose up --build -d` in this directory. The build context excludes secrets. The signatures service updates the shared database. The scanner mounts signatures read-only. Both containers use outbound connections and expose no ports. Keep Docker, the scanner image and ClamAV current. The host must have enough memory to load the signatures and enough free disk for updates.
 
 With the scanner-health candidate installed, the database requires a passing self-test reported within 15 minutes as well as the manual intake switch. The worker checks benign bytes and the harmless EICAR detection fixture every five minutes and reports failure on an interrupted scan pass. The platform administration page shows only aggregate queue metrics. Keep intake closed until real scanner and restore acceptance are documented. Do not fake heartbeats; the health report is a trusted scanner assertion, not a cryptographic attestation.
+
+## Credential-free host acceptance
+
+Before creating any live scanner account, build the image and run the local engine test with a dedicated signature volume. From the scanner directory on the authorised JMSE Docker host:
+
+```powershell
+docker build -t jcstudio-scanner-check .
+docker volume create jcstudio-scanner-preflight
+docker run --rm -v jcstudio-scanner-preflight:/var/lib/clamav --entrypoint freshclam jcstudio-scanner-check --stdout
+docker run --rm --network none --read-only --tmpfs /tmp:size=128m -v jcstudio-scanner-preflight:/var/lib/clamav:ro jcstudio-scanner-check python3 -B /opt/jcstudio/worker.py --self-test
+```
+
+Stop on any nonzero exit. Do not manually download definitions or bypass a 403/429 restriction. Follow https://docs.clamav.net/faq/faq-freshclam.html and retry only after the official cooldown expires. The preflight does not register a live account, transmit files, assert a database heartbeat, or open intake. After the real host preflight passes, deploy reviewed schema changes, securely provision a dedicated account, and verify the authenticated queue, quarantine and cross-firm access with fictional files in an isolated environment. A passing engine preflight alone is insufficient for production readiness.

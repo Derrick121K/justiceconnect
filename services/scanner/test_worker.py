@@ -1,7 +1,7 @@
 import subprocess
 import unittest
 from unittest.mock import patch
-from worker import scan, scanner_self_test
+from worker import scan, scanner_self_test, self_test_main
 
 
 class ScanTests(unittest.TestCase):
@@ -31,3 +31,12 @@ class ScanTests(unittest.TestCase):
         self.assertFalse(scanner_self_test())
         scan_bytes.side_effect = ["infected"]
         self.assertFalse(scanner_self_test())
+
+    @patch("worker.scanner_self_test")
+    def test_credential_free_preflight_fails_closed(self, test):
+        test.return_value = True
+        self.assertEqual(self_test_main(), 0)
+        test.return_value = False
+        self.assertEqual(self_test_main(), 1)
+        test.side_effect = RuntimeError("Unavailable")
+        self.assertEqual(self_test_main(), 1)

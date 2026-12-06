@@ -1,6 +1,6 @@
 # JusticeConnect recovery requirements
 
-The CI recovery rehearsal uses fictional data only. It creates a private logical dump within the isolated database container, restores it to a separate database, compares selected record fingerprints and rechecks tenant separation and sensitive-MFA triggers. Only a non-secret result is retained. It does not restore Storage file bytes or prove a hosted recovery.
+The CI recovery rehearsal uses fictional data only. It creates a private logical dump within the isolated database container, restores it to a separate database using the verified local-only Supabase superuser, compares selected record fingerprints and relation ownership, and rechecks tenant separation and sensitive-MFA triggers. The local superuser approach is not a hosted restore procedure. Only a non-secret result is retained. It does not restore Storage file bytes or prove a hosted recovery.
 
 ## Production gate (not yet verified)
 
