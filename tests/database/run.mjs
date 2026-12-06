@@ -68,5 +68,7 @@ await db.exec(await fs.readFile(new URL("../../supabase/changes/restricted-compl
 await db.exec(await fs.readFile(new URL("./restricted-compliance-rpc-roles.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("../../supabase/changes/unused-credential-table-grants.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("./unused-credential-table-roles.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("../../supabase/changes/scanner-identity-boundary.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("./scanner-identity-roles.sql", import.meta.url), "utf8"));
 console.log("Passed");
 }catch(e){console.error(e.message, e.detail, e.where, e.hint);process.exitCode=1} finally{await db.close()}
