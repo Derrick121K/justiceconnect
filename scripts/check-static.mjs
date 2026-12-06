@@ -195,7 +195,6 @@ for (const invariant of [
   "studio members read internal notes",
   "studio billing roles read invoices",
   "firm_members_revoke_practice_access",
-  "revoke all on function private.guard_practice_matter_update() from public, anon, authenticated;",
   "law_firms_revoke_practice_access",
   "grant select on public.practice_matters to authenticated;",
   "account.status = 'active'",
@@ -205,6 +204,15 @@ for (const invariant of [
   if (!jcstudioMigration.includes(invariant)) {
     failures.push(`JCStudio migration is missing security or workflow invariant: ${invariant}`);
   }
+}
+
+// The trigger-only ACL is deliberately applied in a separate ordered migration.
+const jcstudioAclMigration = await readFile(
+  path.join(root, "supabase/migrations/20261127183511_jcstudio_trigger_acl_hardening.sql"),
+  "utf8",
+);
+if (!jcstudioAclMigration.includes("revoke all on function private.guard_practice_matter_update() from public, anon, authenticated;")) {
+  failures.push("JCStudio trigger ACL migration must revoke direct execute access from public, anon and authenticated.");
 }
 
 const serviceWorker = await readFile(path.join(root, "public/sw.js"), "utf8");
