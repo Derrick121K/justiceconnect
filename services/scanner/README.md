@@ -20,3 +20,7 @@ docker run --rm --network none --read-only --tmpfs /tmp:size=128m -v jcstudio-sc
 ```
 
 Stop on any nonzero exit. Do not manually download definitions or bypass a 403/429 restriction. Follow https://docs.clamav.net/faq/faq-freshclam.html and retry only after the official cooldown expires. The preflight does not register a live account, transmit files, assert a database heartbeat, or open intake. After the real host preflight passes, deploy reviewed schema changes, securely provision a dedicated account, and verify the authenticated queue, quarantine and cross-firm access with fictional files in an isolated environment. A passing engine preflight alone is insufficient for production readiness.
+
+### Windows one-command preflight
+
+From an authorised, current checkout, run `powershell -NoProfile -File .\services\scanner\preflight-windows.ps1` in the repository root. The launcher removes prior success evidence before checking, builds the image, updates the official signatures and runs an isolated offline engine self-test. It writes only non-secret evidence to `%LOCALAPPDATA%\JMSE\JCStudio-Scanner\preflight.json` after successful execution. Share the JSON only, not credentials. A previous run or a mock test cannot satisfy this gate. This does not install or register a continuously running scanner.
