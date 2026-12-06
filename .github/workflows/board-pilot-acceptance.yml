@@ -47,5 +47,6 @@ jobs:
           path: |
             board-pilot-acceptance.json
             board-browser-acceptance.json
+            board-recovery-acceptance.json
           if-no-files-found: error
           retention-days: 7
