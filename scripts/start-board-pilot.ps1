@@ -66,7 +66,7 @@ try {
     Invoke-Supabase @('migration','new','board_pilot_candidate_features')
     $New = @(Get-ChildItem 'supabase/migrations' -Filter '*.sql' | Where-Object { $_.Name -notin $Before })
     if ($New.Count -ne 1) { throw 'Expected exactly one generated local migration.' }
-    $Parts = @('atomic-draft-invoices.sql','specialist-people-registers.sql','compliance-reports.sql','invoice-review.sql','business-ledger.sql','fee-invoice-receipts.sql','trust-principal-pilot.sql','document-versions.sql','bank-line-matching.sql','bank-period-closure.sql','trust-interest-evidence.sql','payroll-issuance.sql','specialist-stages.sql','firm-document-templates.sql','internal-signatures.sql','platform-mfa.sql','platform-session.sql')
+    $Parts = @('atomic-draft-invoices.sql','specialist-people-registers.sql','compliance-reports.sql','invoice-review.sql','business-ledger.sql','fee-invoice-receipts.sql','trust-principal-pilot.sql','document-versions.sql','bank-line-matching.sql','bank-period-closure.sql','trust-interest-evidence.sql','payroll-issuance.sql','specialist-stages.sql','firm-document-templates.sql','internal-signatures.sql','platform-mfa.sql','platform-session.sql','sensitive-mfa.sql')
     $Migration = ($Parts | ForEach-Object { (Get-Content (Join-Path 'supabase/changes' $_) -Raw) -replace '(?im)^\s*(begin|commit);\s*$', '' }) -join [Environment]::NewLine
     [IO.File]::WriteAllText($New[0].FullName,$Migration,[Text.UTF8Encoding]::new($false))
     Run-Checked npm.cmd @('ci','--no-audit','--no-fund')

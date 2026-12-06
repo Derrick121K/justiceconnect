@@ -1,3 +1,4 @@
+import {SensitiveMfaNotice} from "@/app/security/sensitive-mfa-notice";
 import Link from "next/link";
 import {notFound,redirect} from "next/navigation";
 import {createClient} from "@/lib/supabase/server";
@@ -17,7 +18,7 @@ export default async function TrustPage({params,searchParams}:{params:Promise<{f
  const [gate,matters,entries,balances,comparisons]=await Promise.all([db.rpc("trust_pilot_enabled"),db.from("practice_matters").select("id,title").eq("firm_id",firm).limit(100),db.from("practice_trust_entries").select("id,matter_id,kind,reference,evidence_on,investment_reference,instruction_reference,amount_minor,created_by,practice_trust_reviews(decision,note)").eq("firm_id",firm).order("created_at",{ascending:false}).limit(100),db.rpc("trust_principal_balances",{target_firm:firm,as_of:today}),db.from("practice_bank_comparisons").select("id,account_kind,statement_on,statement_reference,statement_minor,book_minor,difference_minor").eq("firm_id",firm).order("created_at",{ascending:false}).limit(100)]);
  const enabled=gate.data===true&&!gate.error,rows=(entries.data??[]) as unknown as Entry[],balanceRows=(balances.data??[]) as Balance[];
  const available=!gate.error&&!matters.error&&!entries.error&&!balances.error&&!comparisons.error;
- return <main className="jcstudio-page"><header className="jcstudio-page-head"><Link href={"/jcstudio/accounting/"+firm}>← Accounting</Link><div><h1>Trust principal & bank comparisons</h1><p>{f.legal_name} · separate from business funds</p></div></header>
+ return <main className="jcstudio-page"><SensitiveMfaNotice/><header className="jcstudio-page-head"><Link href={"/jcstudio/accounting/"+firm}>← Accounting</Link><div><h1>Trust principal & bank comparisons</h1><p>{f.legal_name} · separate from business funds</p></div></header>
  <p className="jcstudio-notice">Fictional trust pilot only. No banking execution, Section 86(3) pooled principal movements, interest remittances, statutory reconciliation or certified reports. Never enter real trust funds.</p>{q.error&&<p role="alert">Operation denied or invalid. Check permissions, balance and review details.</p>}{q.saved&&<p>Record saved.</p>}
  {!available?<p role="alert">Accounting migration is not installed or data unavailable.</p>:<>
  <section className="jcstudio-panel"><h2>Client principal balances</h2>{balanceRows.map(b=><div className="jcstudio-matter-row" key={b.matter_id}><strong>{matters.data?.find(m=>m.id===b.matter_id)?.title??b.matter_id}</strong><div><span>Bank {formatMinor(b.bank_minor)}</span><span>Invested {formatMinor(b.invested_minor)}</span><strong>Liability {formatMinor(b.liability_minor)}</strong></div></div>)}{!balanceRows.length&&<p>No posted principal entries.</p>}</section>

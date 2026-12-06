@@ -92,6 +92,14 @@ await expectCount(clients.employeeA.from("practice_employees").select("id").eq("
 await expectCount(clients.ownerB.from("practice_employees").select("id").eq("id",EA),0,"Firm B cannot read Firm A HR");
 const invoice=await clients.ownerA.rpc("create_practice_invoice_draft",{target_matter:MA,items:[{description:"Fictional legal preparation",quantity:"1.50",unit_minor:120000}],tax_cents:0,target_due:null});
 assert(!invoice.error&&typeof invoice.data==="string","Atomic invoice draft created through authenticated API");
+const deniedReview=await clients.reviewerA.rpc("review_practice_invoice",{target_invoice:invoice.data,review_decision:"approved",review_note:"Fictional unverified approval"});
+assert(deniedReview.error?.code==="42501","AAL1 finance approval denied by database");
+const enrolled=await clients.reviewerA.auth.mfa.enroll({factorType:"totp"});assert(!enrolled.error&&!!enrolled.data,"Reviewer enrolls authenticator");
+users.reviewerA.totp=enrolled.data.totp.secret;
+const reviewerFactor=enrolled.data.id;
+const reviewerChallenge=await clients.reviewerA.auth.mfa.challenge({factorId:reviewerFactor});assert(!reviewerChallenge.error&&!!reviewerChallenge.data,"Reviewer receives challenge");
+const reviewerVerify=await clients.reviewerA.auth.mfa.verify({factorId:reviewerFactor,challengeId:reviewerChallenge.data.id,code:pilotTotp(users.reviewerA.totp)});assert(!reviewerVerify.error,"Reviewer verifies authenticator");
+const sensitive=await clients.reviewerA.rpc("sensitive_session_verified");assert(!sensitive.error&&sensitive.data===true,"Live MFA verified for financial operations");
 const review=await clients.reviewerA.rpc("review_practice_invoice",{target_invoice:invoice.data,review_decision:"approved",review_note:"Fictional presentation approval; not a tax invoice."});
 assert(!review.error&&typeof review.data==="string","Independent invoice draft review");
 const report=await clients.clientA.rpc("submit_compliance_report",{report_category:"service_complaint",report_subject:"Fictional service feedback",report_description:"A fictional service feedback case for demonstration only.",report_urgency:"normal"});

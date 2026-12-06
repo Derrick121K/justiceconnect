@@ -1,3 +1,4 @@
+import {SensitiveMfaNotice} from "@/app/security/sensitive-mfa-notice";
 import Link from "next/link";
 import {notFound,redirect} from "next/navigation";
 import {createClient} from "@/lib/supabase/server";
@@ -20,7 +21,7 @@ export default async function FirmAccounting({params,searchParams}:{params:Promi
  const [journal,trial]=await Promise.all([db.from("practice_business_journals").select("id,effective_on,reference,description,debit_account,credit_account,amount_minor,created_by,practice_business_journal_reviews(decision,note,created_at)").eq("firm_id",firm).order("created_at",{ascending:false}).limit(100),db.rpc("business_trial_balance",{target_firm:firm,as_of:today})]);
  const records=(journal.data??[]) as unknown as Journal[],balances=(trial.data??[]) as Balance[];
  const available=!journal.error&&!trial.error;
- return <main className="jcstudio-page"><header className="jcstudio-page-head"><Link href="/jcstudio/accounting">← Accounting</Link><div><h1>{f.legal_name} · Business accounting</h1><p>Independent approval · ZAR · Business funds only</p></div><Link className="btn btn-outline-dark" href={"/jcstudio/accounting/"+firm+"/trust"}>Trust pilot &amp; bank comparisons</Link><Link className="btn btn-outline-dark" href={"/jcstudio/accounting/"+firm+"/reconciliation"}>Bank transaction matching</Link></header>
+ return <main className="jcstudio-page"><SensitiveMfaNotice/><header className="jcstudio-page-head"><Link href="/jcstudio/accounting">← Accounting</Link><div><h1>{f.legal_name} · Business accounting</h1><p>Independent approval · ZAR · Business funds only</p></div><Link className="btn btn-outline-dark" href={"/jcstudio/accounting/"+firm+"/trust"}>Trust pilot &amp; bank comparisons</Link><Link className="btn btn-outline-dark" href={"/jcstudio/accounting/"+firm+"/reconciliation"}>Bank transaction matching</Link></header>
  <p className="jcstudio-notice">Internal journal foundation only. No trust transactions, bank execution, tax invoice issuance or certified accounting reports.</p>
  {q.error&&<p role="alert" className="form-alert error">Entry denied or invalid. Confirm the details, unique reference and independent reviewer.</p>}{q.saved&&<p className="form-alert success">Entry recorded.</p>}
  {!available?<section className="jcstudio-panel"><p role="alert">Accounting migration is not installed or unavailable. No entries can be submitted here.</p></section>:<>
