@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
 import { readFile } from "node:fs/promises";
 
@@ -77,6 +78,15 @@ describe("connected legal suite security boundaries", () => {
     expect(source).toContain("sandbox: true");
     expect(source).toContain("webSecurity: true");
     expect(source).toContain('target.protocol !== "https:"');
-    expect(source).toContain("new URL(value).origin !== trustedOrigin");
+    expect(source).toContain("isDesktopNavigation(value, trustedOrigin)");
+    expect(source).toContain('webContents.on("will-redirect"');
+    const {isDesktopNavigation} = createRequire(import.meta.url)("../desktop/navigation.cjs");
+    const url = "https://studio.example.invalid";
+    expect(isDesktopNavigation(url + "/desktop", url)).toBe(true);
+    expect(isDesktopNavigation(url + "/desktop/example/matters", url)).toBe(true);
+    expect(isDesktopNavigation(url + "/login?desktop=1", url)).toBe(true);
+    expect(isDesktopNavigation(url + "/login", url)).toBe(false);
+    expect(isDesktopNavigation(url + "/jcstudio", url)).toBe(false);
+    expect(isDesktopNavigation("https://another.example.invalid/desktop", url)).toBe(false);
   });
 });

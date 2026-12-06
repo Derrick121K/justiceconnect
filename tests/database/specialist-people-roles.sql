@@ -19,6 +19,17 @@ insert into public.practice_specialist_records(matter_id,kind,title) values('ad0
 update public.practice_specialist_records set status='awaiting_review' where matter_id='ad000000-0000-4000-8000-000000000020';
 insert into public.practice_employees(firm_id,user_id,employee_number,full_name,position_title,employment_type,started_on)
 values('ad000000-0000-4000-8000-000000000010','ad000000-0000-4000-8000-000000000002','TEST01','Test Employee','Test position','permanent','2026-01-01');
+do $$begin
+ if private.can_link_firm_employee('ad000000-0000-4000-8000-000000000011','ad000000-0000-4000-8000-000000000003') then
+   raise exception 'Manager could link employees in another firm';
+ end if;
+ begin
+   insert into public.practice_employees(firm_id,user_id,employee_number,full_name,position_title,employment_type,started_on)
+   values('ad000000-0000-4000-8000-000000000010','ad000000-0000-4000-8000-000000000003','TEST02','Unrelated user','Test position','permanent','2026-01-01');
+   raise exception 'Manager linked a user who does not belong to their firm';
+ exception when insufficient_privilege then null;
+ end;
+end$$;
 insert into public.practice_payroll_drafts(firm_id,employee_id,period_start,gross_minor,paye_minor,uif_minor,other_minor)
 select firm_id,id,'2026-12-01',100000,10000,1000,2000 from public.practice_employees where employee_number='TEST01';
 do $$begin if not exists(select 1 from public.practice_payroll_drafts where net_minor=87000) then raise exception 'Payroll net mismatch';end if;end$$;
