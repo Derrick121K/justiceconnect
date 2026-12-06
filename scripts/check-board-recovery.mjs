@@ -17,7 +17,9 @@ try{
  const expected=query("postgres",fingerprint);
  run(["sh","-c",'umask 077; exec pg_dump -U postgres --no-password --format=custom --no-publications --no-subscriptions --file="$1" postgres',"sh",dump]);
  run(["createdb","-U","postgres","-T","template0",target]);created=true;
- run(["pg_restore","-U","postgres","--exit-on-error","--no-publications","--no-subscriptions","-d",target,dump]);
+ // Supabase-managed objects have owners that postgres cannot SET ROLE to.
+ // Restore without owner reassignment; retain ACLs and verify the restored security boundary.
+ run(["pg_restore","-U","postgres","--exit-on-error","--no-owner","--no-publications","--no-subscriptions","-d",target,dump]);
  if(query(target,fingerprint)!==expected)throw Error("Restored business records differ from source.");
  const owner=query(target,"select id from auth.users where email='jc-board-owner-a@example.com';");
  const outsider=query(target,"select id from auth.users where email='jc-board-owner-b@example.com';");
@@ -27,7 +29,7 @@ try{
  if(visible(owner)!=="1"||visible(outsider)!=="0")throw Error("Restored tenant access boundary failed.");
  const guards=query(target,"select count(*) from pg_trigger t join pg_class c on c.oid=t.tgrelid where not t.tgisinternal and t.tgname='require_sensitive_mfa' and c.relnamespace='public'::regnamespace;");
  if(guards!=="13")throw Error("Restored sensitive approval guards missing.");
- writeFileSync("board-recovery-acceptance.json",JSON.stringify({sourceCommit:source,environment:"fictional local PostgreSQL only",checkedAt:new Date().toISOString(),elapsedSeconds:Math.round((Date.now()-start)/1000),passed:["Logical archive restored into separate empty database","Selected business, identity and storage metadata match source","Restored matter tenant separation","13 sensitive MFA triggers restored"],notVerified:["Hosted backup execution","Actual Storage object bytes","Off-site encryption and retention","Hosted disaster recovery","Production RTO/RPO"]},null,2),{flag:"wx",mode:0o600});
+ writeFileSync("board-recovery-acceptance.json",JSON.stringify({sourceCommit:source,environment:"fictional local PostgreSQL only",checkedAt:new Date().toISOString(),elapsedSeconds:Math.round((Date.now()-start)/1000),passed:["Logical archive restored into separate empty database","Selected business, identity and storage metadata match source","Restored matter tenant separation","13 sensitive MFA triggers restored"],notVerified:["Hosted backup execution","Actual Storage object bytes","Off-site encryption and retention","Hosted disaster recovery","Production RTO/RPO","Original managed object ownership (restore uses --no-owner)"]},null,2),{flag:"wx",mode:0o600});
  console.log("PASS isolated logical recovery rehearsal");
 }finally{
  try{if(created)run(["dropdb","-U","postgres",target]);}finally{run(["rm","-f",dump]);}
