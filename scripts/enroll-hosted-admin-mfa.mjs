@@ -32,8 +32,15 @@ try {
  if (factors.error) throw Error();
  let factor = factors.data.totp.find(f => f.status === "verified");
  if (!factor) {
-  if (factors.data.all.length) {
-   throw Error("Existing factor needs administrator review.");
+  const existing = factors.data.all;
+  if (existing.length) {
+   phase = "remove exposed unfinished factor";
+   if (existing.length !== 1 || existing[0].id !== "5e255d2f-c95c-4439-8b46-856d58558e5f" || existing[0].status !== "unverified" || existing[0].factor_type !== "totp") throw Error();
+   const removed = await db.auth.mfa.unenroll({ factorId: existing[0].id });
+   if (removed.error) throw Error();
+   const remaining = await db.auth.mfa.listFactors();
+   if (remaining.error || remaining.data.all.length) throw Error();
+   console.log("PASS exposed unfinished factor removed through Supabase Auth.");
   }
   phase = "enroll TOTP";
   const result = await db.auth.mfa.enroll({ factorType: "totp", friendlyName: "JusticeConnect administrator" });
