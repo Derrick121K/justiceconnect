@@ -26,6 +26,7 @@ const id=key=>users[key].id;
 const A="b0000000-0000-4000-8000-000000000001",B="b0000000-0000-4000-8000-000000000002",PA="b0000000-0000-4000-8000-000000000011",PB="b0000000-0000-4000-8000-000000000012";
 const MA="b0000000-0000-4000-8000-000000000021",MB="b0000000-0000-4000-8000-000000000022",LA="b0000000-0000-4000-8000-000000000031",EA="b0000000-0000-4000-8000-000000000041";
 const sql=`begin;
+update private.trust_pilot_settings set enabled=true where singleton;
 insert into public.user_roles(user_id,role) values('${id("platform")}','super_admin'),('${id("compliance")}','compliance_officer');
 insert into public.law_firms(id,legal_name,created_by,status,verification_status) values
 ('${A}','Fictional A Legal Practice','${id("ownerA")}','active','verified'),('${B}','Fictional B Legal Practice','${id("ownerB")}','active','verified');

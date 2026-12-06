@@ -35,5 +35,7 @@ await db.exec(await fs.readFile(new URL("../../supabase/changes/business-ledger.
 await db.exec(await fs.readFile(new URL("./business-ledger-roles.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("../../supabase/changes/fee-invoice-receipts.sql", import.meta.url), "utf8"));
 await db.exec(await fs.readFile(new URL("./fee-invoice-receipts-roles.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("../../supabase/changes/trust-principal-pilot.sql", import.meta.url), "utf8"));
+await db.exec(await fs.readFile(new URL("./trust-principal-roles.sql", import.meta.url), "utf8"));
 console.log("Passed");
 }catch(e){console.error(e.message, e.detail, e.where, e.hint);process.exitCode=1} finally{await db.close()}
