@@ -134,9 +134,21 @@ try{
   const mismatches=tables.filter((_,i)=>sourceRows[i]!==restoredRows[i]);
   throw Error("Restored business records differ from source: "+mismatches.map(t=>{const i=tables.indexOf(t);return t+" (source count "+sourceRows[i]?.split(":")[1]+", restored count "+restoredRows[i]?.split(":")[1]+")";}).join(", "));
  }
- if(restored(ownershipQuery)!==expectedOwnership)throw Error("Restored application object ownership differs from source.");
- if(restored(securityQuery)!==expectedSecurity)throw Error("Restored RLS flags differ from source.");
- if(restored(policyQuery)!==expectedPolicies)throw Error("Restored application policies differ from source.");
+ function compareCatalog(label,expectedValue,actualValue){
+ const expectedLines=new Set(expectedValue.split("\n").filter(Boolean));
+ const actualLines=new Set(actualValue.split("\n").filter(Boolean));
+ const missing=[...expectedLines].filter(line=>!actualLines.has(line));
+ const unexpected=[...actualLines].filter(line=>!expectedLines.has(line));
+ if(missing.length||unexpected.length){
+  // Catalog diagnostics contain only fictional schema metadata, never row data.
+  // Limit policy diagnostics to object identifiers, not predicate contents.
+  const safe=line=>line.split(":").slice(0,label==="ownership"?2:3).join(":").slice(0,180);
+  throw Error("Restored "+label+" differs: missing "+missing.length+" ["+missing.slice(0,15).map(safe).join(", ")+"]; unexpected "+unexpected.length+" ["+unexpected.slice(0,15).map(safe).join(", ")+"]");
+ }
+}
+ compareCatalog("ownership",expectedOwnership,restored(ownershipQuery));
+ compareCatalog("RLS flags",expectedSecurity,restored(securityQuery));
+ compareCatalog("policies",expectedPolicies,restored(policyQuery));
  const owner=restored("select id from auth.users where email='jc-board-owner-a@example.com';");
  const outsider=restored("select id from auth.users where email='jc-board-owner-b@example.com';");
  if(![owner,outsider].every(x=>/^[0-9a-f-]{36}$/.test(x)))throw Error("Restored fixture users missing.");
