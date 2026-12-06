@@ -69,8 +69,14 @@ try{
  const entries=toc.split(/\r?\n/);
  const excluded=entries.filter(line=>/^\d+;.*\b(?:EXTENSION - pg_graphql|COMMENT - EXTENSION pg_graphql)\s*$/.test(line));
  const restoreList=entries.map(line=>excluded.includes(line)?"; "+line:line).join("\n")+"\n";
- // Assert the archive includes all core schemas; do not mask missing tables.
- for(const name of ["auth","public","private","storage"])if(!entries.some(line=>new RegExp("\\bSCHEMA - "+name+"\\s").test(line)))throw Error("Archive is missing schema "+name);
+ // PostgreSQL can omit CREATE SCHEMA public because initdb supplies it.
+ // Verify actual table and table-data entries, rather than a schema TOC entry.
+ for(const table of tables){
+  const [schema,name]=table.split(".");
+  for(const kind of ["TABLE","TABLE DATA"]){
+   if(!entries.some(line=>line.includes(" "+kind+" "+schema+" "+name+" ")))throw Error("Archive is missing "+kind+" "+table);
+  }
+ }
  local(["sh","-c",'umask 077; cat > "$1"',"sh",work+"/restore.list"],restoreList);
  local([bin+"/pg_restore","--no-password","--exit-on-error","--no-publications","--no-subscriptions","--use-list",work+"/restore.list",...conn,dump]);
  console.log("Recovery: archive restored");
