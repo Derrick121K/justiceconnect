@@ -70,10 +70,16 @@ for(const [key] of accounts){
  const {data,error}=await db.auth.signInWithPassword({email:users[key].email,password:users[key].password});
  assert(!error&&data.user?.id===id(key),key+" authenticated via local Auth");clients[key]=db;
  if(["compliance","platform"].includes(key)){
+  const requirement=await db.rpc("platform_mfa_required");
+  assert(!requirement.error&&requirement.data===true,key+" raw entitlement permits enrollment");
+  const privileged=await db.rpc(key==="platform"?"is_super_admin":"has_role",key==="platform"?{}:{required_role:"compliance_officer"});
+  assert(!privileged.error&&privileged.data===false,key+" AAL1 blocked at database privilege boundary");
   const enrollment=await db.auth.mfa.enroll({factorType:"totp"});assert(!enrollment.error&&!!enrollment.data,key+" enrolls fictional authenticator");
   const factor=enrollment.data.id;users[key].totp=enrollment.data.totp.secret;
   const challenge=await db.auth.mfa.challenge({factorId:factor});assert(!challenge.error&&!!challenge.data,key+" receives MFA challenge");
   const verify=await db.auth.mfa.verify({factorId:factor,challengeId:challenge.data.id,code:pilotTotp(users[key].totp)});assert(!verify.error,key+" verifies fictional authenticator");
+  const elevated=await db.rpc(key==="platform"?"is_super_admin":"has_role",key==="platform"?{}:{required_role:"compliance_officer"});
+  assert(!elevated.error&&elevated.data===true,key+" AAL2 privilege confirmed by database");
  }
 }
 async function expectCount(query,count,label){const r=await query;assert(!r.error&&r.data?.length===count,label);}

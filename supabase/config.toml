@@ -17,3 +17,8 @@ schema_paths = []
 
 [db.seed]
 enabled = false
+
+# Free authenticator-based MFA for isolated local development.
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
