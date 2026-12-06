@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { isDateOnly, isEmail, isUuid, isSouthAfricanLocalDateTime, readFormText, SAFE_ACTION_ERROR } from "@/lib/form-data";
 
+import { isPracticeWorkflow, practiceWorkflows } from "@/lib/practice-workflows";
 const value = readFormText;
 
 export async function createPracticeMatter(form: FormData) {
@@ -210,4 +211,27 @@ export async function createPracticeTimeEntry(form: FormData) {
   });
   if (error) redirect(`/jcstudio/matters/${matterId}?error=${encodeURIComponent(SAFE_ACTION_ERROR)}`);
   redirect(`/jcstudio/matters/${matterId}?time=added`);
+}
+
+export async function addPracticeWorkflow(form: FormData) {
+  const matterId=value(form,"matter_id");
+  const workflow=value(form,"workflow");
+  if(!isUuid(matterId)||!isPracticeWorkflow(workflow))redirect("/jcstudio/matters?error=Invalid%20workflow");
+  const db=await createClient();
+  const {data:{user}}=await db.auth.getUser();
+  if(!user)redirect("/login");
+  const selected=form.getAll("task").filter((entry):entry is string=>typeof entry==="string");
+  const allowed:readonly string[]=practiceWorkflows[workflow].tasks;
+  const titles=[...new Set(selected)].filter(title=>allowed.includes(title));
+  const destination=`/jcstudio/matters/${matterId}/workflows`;
+  if(!titles.length||titles.length!==new Set(selected).size)redirect(destination+"?error=Select%20valid%20workflow%20tasks");
+  const {data:existing,error:lookupError}=await db.from("practice_tasks").select("title").eq("matter_id",matterId).in("title",titles);
+  if(lookupError)redirect(destination+"?error="+encodeURIComponent(SAFE_ACTION_ERROR));
+  const existingTitles=new Set((existing??[]).map(task=>task.title));
+  const rows=titles.filter(title=>!existingTitles.has(title)).map(title=>({matter_id:matterId,title,task_type:"review",priority:"normal",created_by:user.id,assigned_to:user.id}));
+  if(!rows.length)redirect(destination+"?message=Selected%20tasks%20already%20exist");
+  // Single INSERT is atomic. Existing RLS authorises every row and the actor.
+  const {error}=await db.from("practice_tasks").insert(rows);
+  if(error)redirect(destination+"?error="+encodeURIComponent(SAFE_ACTION_ERROR));
+  redirect(destination+"?message=Workflow%20tasks%20added");
 }
