@@ -39,7 +39,7 @@ create policy "upload registered private object" on storage.objects for insert t
     and private.can_edit_practice_matter(d.matter_id))
 );
 create policy "read authorised private object" on storage.objects for select to authenticated using (
-  bucket_id='jcstudio-private' and exists (select 1 from public.practice_documents d where d.storage_path=storage.objects.name and
+  bucket_id='jcstudio-private' and exists (select 1 from public.practice_documents d where d.storage_path=d.matter_id::text || '/' || d.id::text and d.storage_path=storage.objects.name and
     ((d.scan_status='clean' and private.can_access_practice_matter(d.matter_id))
        or (d.scan_status in ('pending','infected','error') and private.is_document_scanner())))
 );
