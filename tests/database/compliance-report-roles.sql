@@ -37,6 +37,8 @@ do $$begin
  if not exists(select 1 from public.compliance_reports where status='resolved' and public_response='Review complete.') then raise exception 'Reporter update missing';end if;
  if (select count(*) from public.notifications where category='compliance')<>2 then raise exception 'Report notifications missing';end if;
 end$$;
+select set_config('request.jwt.claim.sub','ae000000-0000-4000-8000-000000000003',true);
+do $$begin if exists(select 1 from public.notifications where category='compliance') then raise exception 'Unrelated account saw report notifications';end if;end$$;
 reset role;
 do $$begin if (select count(*) from public.audit_events where action in ('compliance.report.submitted','compliance.report.reviewed'))<>3 then raise exception 'Compliance audit missing';end if;end$$;
 rollback;
