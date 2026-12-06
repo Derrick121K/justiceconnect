@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, feature/connected-legal-suite]
+    branches: [main, feature/connected-legal-suite, feature/jcstudio-production-workflows-20261206]
   pull_request:
     branches: [main, feature/production-readiness]
   workflow_dispatch:
