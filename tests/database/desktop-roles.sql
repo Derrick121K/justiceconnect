@@ -8,6 +8,12 @@ insert into public.user_roles(user_id,role) values ('ae000000-0000-4000-8000-000
 insert into public.law_firms(id,legal_name,created_by,status,verification_status) values
 ('ae000000-0000-4000-8000-000000000010','Fictional Desktop Firm A','ae000000-0000-4000-8000-000000000002','active','verified'),
 ('ae000000-0000-4000-8000-000000000011','Fictional Desktop Firm B','ae000000-0000-4000-8000-000000000003','active','verified');
+insert into public.practice_matters(id,firm_id,title,client_name,responsible_user_id,created_by) values
+('ae000000-0000-4000-8000-000000000020','ae000000-0000-4000-8000-000000000010','Fictional matter A','Fictional Client A','ae000000-0000-4000-8000-000000000002','ae000000-0000-4000-8000-000000000002'),
+('ae000000-0000-4000-8000-000000000021','ae000000-0000-4000-8000-000000000011','Fictional matter B','Fictional Client B','ae000000-0000-4000-8000-000000000003','ae000000-0000-4000-8000-000000000003');
+insert into public.practice_events(matter_id,title,event_type,starts_at,ends_at,created_by) values
+('ae000000-0000-4000-8000-000000000020','Fictional hearing A','court',now()+interval '1 day',now()+interval '1 day 1 hour','ae000000-0000-4000-8000-000000000002'),
+('ae000000-0000-4000-8000-000000000021','Fictional hearing B','court',now()+interval '1 day',now()+interval '1 day 1 hour','ae000000-0000-4000-8000-000000000003');
 insert into private.firm_desktop_modules values
 ('ae000000-0000-4000-8000-000000000010','matters',now()+interval '1 day'),
 ('ae000000-0000-4000-8000-000000000010','diary',now()+interval '1 day'),
@@ -32,12 +38,16 @@ select set_config('request.jwt.claim.sub','ae000000-0000-4000-8000-000000000002'
 do $$begin
  if (select array_agg(module_key order by module_key) from public.list_my_desktop_modules('ae000000-0000-4000-8000-000000000010')) is distinct from array['diary','matters'] then raise exception 'Wrong modules for Firm A';end if;
  if exists(select 1 from public.list_my_desktop_modules('ae000000-0000-4000-8000-000000000011')) then raise exception 'Cross-firm module disclosure';end if;
+ if (select array_agg(title) from public.list_desktop_matter_summaries('ae000000-0000-4000-8000-000000000010')) is distinct from array['Fictional matter A'] then raise exception 'Wrong matters for Firm A';end if;
+ if (select array_agg(title) from public.list_desktop_diary_summaries('ae000000-0000-4000-8000-000000000010')) is distinct from array['Fictional hearing A'] then raise exception 'Wrong events for Firm A';end if;
+ if exists(select 1 from public.list_desktop_matter_summaries('ae000000-0000-4000-8000-000000000011')) or exists(select 1 from public.list_desktop_diary_summaries('ae000000-0000-4000-8000-000000000011')) then raise exception 'Cross-firm record disclosure';end if;
 end$$;
 select set_config('request.jwt.claim.sub','ae000000-0000-4000-8000-000000000001',true);
 select public.set_desktop_entitlement('ae000000-0000-4000-8000-000000000010',false);
 select set_config('request.jwt.claim.sub','ae000000-0000-4000-8000-000000000002',true);
 do $$begin
  if exists(select 1 from public.list_my_desktop_modules('ae000000-0000-4000-8000-000000000010')) then raise exception 'Revoked access still returns modules';end if;
+ if exists(select 1 from public.list_desktop_matter_summaries('ae000000-0000-4000-8000-000000000010')) or exists(select 1 from public.list_desktop_diary_summaries('ae000000-0000-4000-8000-000000000010')) then raise exception 'Revoked access still returns records';end if;
 end$$;
 reset role;
 do $$begin

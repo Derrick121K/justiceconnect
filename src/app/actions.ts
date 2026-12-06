@@ -16,13 +16,15 @@ import {
 const value = readFormText;
 
 export async function signIn(form: FormData) {
+  const desktop = form.get("desktop") === "1";
+  const login = desktop ? "/login?desktop=1&" : "/login?";
   const supabase = await createClient();
   const email = value(form, "email");
   const password = value(form, "password");
-  if (!isEmail(email) || password.length < 1 || password.length > 128) redirect("/login?error=Enter%20a%20valid%20email%20and%20password");
+  if (!isEmail(email) || password.length < 1 || password.length > 128) redirect(login + "error=Enter%20a%20valid%20email%20and%20password");
   const { error } = await supabase.auth.signInWithPassword({ email, password });
-  if (error) redirect(`/login?error=${encodeURIComponent("Sign-in failed. Check your details and try again.")}`);
-  redirect("/dashboard");
+  if (error) redirect(`${login}error=${encodeURIComponent("Sign-in failed. Check your details and try again.")}`);
+  redirect(desktop ? "/desktop" : "/dashboard");
 }
 
 export async function signUp(form: FormData) {

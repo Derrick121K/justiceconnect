@@ -7,6 +7,9 @@ const path = require("node:path");
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { URL } = require("node:url");
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { isDesktopNavigation } = require("./navigation.cjs");
+
 let configuredUrl = "";
 let trustedOrigin = "";
 
@@ -69,19 +72,21 @@ function applyNavigationGuards(window) {
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event, value) => {
-    try {
-      if (new URL(value).origin !== trustedOrigin) {
-        event.preventDefault();
-        openExternalHttps(value);
-      }
-    } catch {
+    if (!isDesktopNavigation(value, trustedOrigin)) {
       event.preventDefault();
+      openExternalHttps(value);
     }
+  });
+  window.webContents.on("will-redirect", (event, value, _isInPlace, isMainFrame) => {
+    if (isMainFrame && !isDesktopNavigation(value, trustedOrigin)) event.preventDefault();
   });
 }
 
 async function createApplicationWindow() {
   if (!configuredUrl || !trustedOrigin) throw new Error("JCStudio has not been configured.");
+  const privateSession = session.fromPartition("jcstudio-desktop-memory", { cache: false });
+  privateSession.setPermissionRequestHandler((_contents, _permission, respond) => respond(false));
+  privateSession.setPermissionCheckHandler(() => false);
   const window = new BrowserWindow({
     width: 1440,
     height: 940,
@@ -95,12 +100,13 @@ async function createApplicationWindow() {
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
-      allowRunningInsecureContent: false
+      allowRunningInsecureContent: false,
+      session: privateSession
     }
   });
   applyNavigationGuards(window);
   window.once("ready-to-show", () => window.show());
-  await window.loadURL(configuredUrl);
+  await window.loadURL(new URL("/desktop", trustedOrigin).href);
 }
 
 async function createSetupWindow() {
