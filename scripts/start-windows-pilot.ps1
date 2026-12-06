@@ -18,6 +18,13 @@ if ($Desktop) {
   return
 }
 
+if (!$RevokeFirstFirm) {
+  $listeners = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()
+  if ($listeners | Where-Object { $_.Port -eq 56430 }) {
+    throw 'A server is already using port 56430. Stop the original pilot server with Ctrl+C before restarting.'
+  }
+}
+
 if (!(Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Open Docker Desktop before running the pilot.' }
 & docker info --format '{{.ServerVersion}}'
 if ($LASTEXITCODE -ne 0) { throw 'Docker Desktop is not ready.' }
@@ -89,8 +96,14 @@ $env:NEXT_TELEMETRY_DISABLED = '1'
 if (!$env:NEXT_PUBLIC_SUPABASE_ANON_KEY -or !$env:JCSTUDIO_PILOT_SERVICE_KEY) { throw 'The local keys were not provided by Supabase.' }
 try {
   if (!$RevokeFirstFirm) {
-    & npm.cmd ci --no-audit --no-fund
-    if ($LASTEXITCODE -ne 0) { throw 'App dependencies did not install.' }
+    $lockHash = (Get-FileHash (Join-Path $repo 'package-lock.json') -Algorithm SHA256).Hash
+    $installStamp = Join-Path $repo 'node_modules\.jcstudio-pilot-lock'
+    $nextPackage = Join-Path $repo 'node_modules\next\package.json'
+    if (!(Test-Path $nextPackage) -or !(Test-Path $installStamp) -or (Get-Content -Raw $installStamp).Trim() -ne $lockHash) {
+      & npm.cmd ci --no-audit --no-fund
+      if ($LASTEXITCODE -ne 0) { throw 'App dependencies did not install.' }
+      Set-Content -LiteralPath $installStamp -Value $lockHash -Encoding ASCII
+    }
     & node scripts/windows-pilot-fixtures.mjs
   } else {
     & node scripts/windows-pilot-fixtures.mjs --revoke
@@ -102,4 +115,13 @@ try {
 if ($RevokeFirstFirm) { return }
 Write-Host 'Open http://127.0.0.1:56430/desktop in a browser on this PC. Keep PowerShell open.'
 Write-Host 'This server has fictional accounts only. Do not use the live website or enter real records.'
-& npm.cmd run dev -- --hostname 127.0.0.1 --port 56430
+$devCache = Join-Path $repo '.next\dev'
+if (Test-Path -LiteralPath $devCache) {
+  $cacheItem = Get-Item -LiteralPath $devCache -Force
+  $nextItem = Get-Item -LiteralPath (Join-Path $repo '.next') -Force
+  if (($cacheItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -or ($nextItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+    throw 'The dev cache is a linked folder; refusing automated cleanup.'
+  }
+  Remove-Item -LiteralPath $devCache -Recurse -Force
+}
+& npm.cmd run dev -- --webpack --hostname 127.0.0.1 --port 56430
