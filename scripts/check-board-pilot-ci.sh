@@ -31,5 +31,10 @@ unset JC_BOARD_LOCAL_SERVICE_ROLE
 npm run build
 npm run start -- --hostname 127.0.0.1 --port 57430 > /tmp/jc-board-server.log 2>&1 &
 server=$!
-node scripts/check-board-browser.mjs
-node scripts/check-board-recovery.mjs
+# Run both gates independently and fail the job if either fails.
+browser_result=0
+recovery_result=0
+node scripts/check-board-browser.mjs || browser_result=$?
+node scripts/check-board-recovery.mjs || recovery_result=$?
+echo "Browser gate exit: $browser_result; recovery gate exit: $recovery_result"
+if [[ "$browser_result" != "0" || "$recovery_result" != "0" ]]; then exit 1; fi

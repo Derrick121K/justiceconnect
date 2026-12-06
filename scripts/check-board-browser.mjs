@@ -13,7 +13,7 @@ await ready();
 const browser=await chromium.launch({headless:true});
 async function check(page,route,expected,label){
  await page.goto(base+route,{waitUntil:"domcontentloaded"});
- await page.getByText(expected,{exact:false}).first().waitFor({state:"visible",timeout:15000});
+ await page.getByText(expected,{exact:false}).filter({visible:true}).first().waitFor({state:"visible",timeout:15000});
  if(new URL(page.url()).pathname==="/login"&&route!=="/login")throw Error("Unexpected login redirect: "+label);
  checks.push(label);console.log("PASS "+label);
 }
@@ -60,7 +60,14 @@ try{
   await check(page,"/jcstudio/accounting/"+A+"/trust","BOARD-TRUST","Trust register renders fictional posted receipt");
   await check(page,"/jcstudio/accounting/"+A+"/trust","Section 86 interest evidence","Interest evidence panel renders");
   await check(page,"/jcstudio/matters/"+MA+"/workflows","Staged matter workflows","Specialist stages render");
-  await check(page,"/jcstudio/matters/"+MA+"/document-versions","Fictional board memo","Generated document renders");
+  await page.goto(base+"/jcstudio/matters/"+MA+"/document-versions",{waitUntil:"domcontentloaded"});
+  await page.getByRole("heading",{name:"Fictional board memo",exact:true}).waitFor({state:"visible",timeout:15000});
+  await page.getByText("Review of Fictional contract administration for Fictional Client A.",{exact:false}).filter({visible:true}).first().waitFor({state:"visible",timeout:15000});
+  checks.push("Generated document heading and merged body render");console.log("PASS Generated document heading and merged body render");
+  await page.getByRole("link",{name:"Print / save PDF",exact:true}).first().click();
+  await page.getByRole("heading",{name:"Fictional board memo",exact:true}).waitFor({state:"visible",timeout:15000});
+  await page.getByText("INTERNAL DRAFT · NOT EXECUTED",{exact:true}).waitFor({state:"visible",timeout:15000});
+  checks.push("Printable draft opens with non-execution notice");console.log("PASS Printable draft opens with non-execution notice");
   await check(page,"/jcstudio/matters/"+MA+"/document-versions","Authenticated internal electronic signatures","Signature panel renders");
   await check(page,"/jcstudio/people/"+A,"Issued payslip records","Issued payroll panel renders");
  });

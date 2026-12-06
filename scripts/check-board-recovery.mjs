@@ -10,7 +10,7 @@ function run(args,input){const r=spawnSync("docker",["exec",...(input!==undefine
 function query(db,sql){return run(["psql","-X","-qAt","-v","ON_ERROR_STOP=1","-U","postgres","-d",db],sql);}
 if(query("postgres","select count(*)=8 and bool_and(email like 'jc-board-%@example.com') from auth.users;")!=="t")throw Error("Refusing to copy non-fictional accounts.");
 const suffix=randomBytes(8).toString("hex"),target="jc_recovery_"+suffix,dump="/tmp/"+target+".dump";
-const tables=["auth.users","public.law_firms","public.firm_members","public.practice_matters","public.practice_invoices","public.practice_invoice_reviews","public.compliance_reports","public.compliance_report_reviews","public.audit_events","storage.buckets","storage.objects"];
+const tables=["auth.users","public.law_firms","public.firm_members","public.practice_matters","public.practice_invoices","public.practice_invoice_reviews","public.practice_business_journals","public.practice_bank_period_closures","public.practice_trust_entries","public.practice_issued_payslips","public.practice_workflow_stages","public.practice_document_versions","public.practice_document_generation","public.compliance_reports","public.compliance_report_reviews","public.audit_events","storage.buckets","storage.objects"];
 const fingerprint=tables.map(t=>"select count(*)::text || ':' || coalesce(md5(string_agg(to_jsonb(t)::text,',' order by to_jsonb(t)::text)),'empty') from "+t+" t;").join("\n");
 const start=Date.now();let created=false;
 try{
